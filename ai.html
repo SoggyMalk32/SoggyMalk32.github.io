@@ -51,8 +51,38 @@
     .welcome p { color: var(--muted); line-height: 1.6; margin: 0; }
     .message { width: 100%; line-height: 1.65; overflow-wrap: anywhere; }
     .message.user { margin-left: auto; width: fit-content; max-width: min(78%, 680px); background: #303030; border-radius: 22px; padding: 11px 17px; white-space: pre-wrap; }
-    .message.assistant { padding: 2px 6px; white-space: pre-wrap; }
+    .message.assistant { padding: 2px 6px; }
     .message.error { color: #ff9a9a; border-left: 2px solid var(--danger); padding-left: 12px; }
+    .markdown-body > :first-child { margin-top: 0; }
+    .markdown-body > :last-child { margin-bottom: 0; }
+    .markdown-body h1, .markdown-body h2, .markdown-body h3,
+    .markdown-body h4, .markdown-body h5, .markdown-body h6 { line-height: 1.3; margin: 1.25em 0 .55em; }
+    .markdown-body h1 { font-size: 1.65em; }
+    .markdown-body h2 { font-size: 1.4em; }
+    .markdown-body h3 { font-size: 1.2em; }
+    .markdown-body p { margin: .7em 0; white-space: pre-wrap; }
+    .markdown-body ul, .markdown-body ol { padding-left: 1.6em; margin: .65em 0; }
+    .markdown-body li + li { margin-top: .25em; }
+    .markdown-body blockquote { margin: .8em 0; padding: .2em 1em; border-left: 3px solid #666; color: var(--muted); }
+    .markdown-body hr { border: 0; border-top: 1px solid var(--line); margin: 1.2em 0; }
+    .markdown-body a { color: #8ab4f8; text-decoration: underline; text-underline-offset: 2px; }
+    .markdown-body a:hover { color: #b7d2ff; }
+    .markdown-body code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: .9em; }
+    .markdown-body p code, .markdown-body li code, .markdown-body blockquote code {
+      padding: .15em .38em; border: 1px solid #444; border-radius: 5px; background: #282828;
+    }
+    .code-block { margin: .9em 0; overflow: hidden; border: 1px solid #414141; border-radius: 10px; background: #171717; }
+    .code-toolbar { min-height: 38px; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 5px 9px 5px 13px; border-bottom: 1px solid #383838; color: var(--muted); font-size: 11px; }
+    .copy-code { border: 1px solid #494949; border-radius: 6px; padding: 5px 8px; background: #252525; color: var(--text); font-size: 11px; }
+    .copy-code:hover { background: var(--surface-hover); }
+    .code-block pre { margin: 0; padding: 13px 15px; overflow-x: auto; white-space: pre; tab-size: 2; }
+    .code-block code { font-size: 12px; line-height: 1.55; }
+    .markdown-table-wrap { max-width: 100%; margin: .9em 0; overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; }
+    .markdown-table { width: 100%; border-collapse: collapse; font-size: .92em; }
+    .markdown-table th, .markdown-table td { min-width: 90px; padding: 8px 11px; border-bottom: 1px solid var(--line); text-align: left; }
+    .markdown-table th { background: #292929; font-weight: 650; }
+    .markdown-table tr:last-child td { border-bottom: 0; }
+    .markdown-image { display: block; max-width: min(100%, 720px); max-height: 520px; margin: .8em 0; border: 1px solid var(--line); border-radius: 9px; object-fit: contain; }
     .message .meta { display: block; color: var(--muted); font-size: 11px; margin-bottom: 6px; }
     .composer-wrap { position: sticky; bottom: 0; padding: 12px 0 max(12px, env(safe-area-inset-bottom)); background: linear-gradient(180deg, transparent, var(--bg) 16%); }
     .mode-row { display: flex; align-items: center; gap: 8px; padding: 0 4px 8px; }
@@ -134,7 +164,7 @@
       <div class="sidebar-footer">
         Private home-PC assistant<br>
         <span id="sideStatus">Connecting…</span><br><br>
-        Standard chat does not need an agent code. Agent tools and desktop access require it.
+        Regular chat is open. Agent tools and desktop control require your code.
       </div>
     </aside>
 
@@ -147,7 +177,7 @@
         <div class="chat" id="chat">
           <div class="welcome" id="welcome">
             <h1>What can I help with?</h1>
-            <p>Your private AI runs on your home PC. Ask a regular question without a code, or unlock agent tools when you need them.</p>
+            <p>Your AI runs on your home PC. Ask a regular question, or unlock Agent mode for desktop tools.</p>
           </div>
         </div>
         <div class="composer-wrap">
@@ -209,7 +239,6 @@
     </div>
   </div>
   <div class="toast" id="toast" role="status"></div>
-
   <script>
     // Replace this URL with the HTTPS Tailscale Serve address for your home PC.
     const API_BASE = "https://rogert.tail2064de.ts.net";
@@ -247,7 +276,7 @@
         throw new Error("Set API_BASE in website/index.html to your Tailscale Serve HTTPS address.");
       }
       const headers = Object.assign({"Content-Type": "application/json"}, options.headers || {});
-      if (state.sessionId) headers["X-Session-ID"] = state.sessionId;
+      if (state.sessionId && path !== "/api/session") headers["X-Session-ID"] = state.sessionId;
       if (options.agent) {
         if (!state.agentCode) throw new Error("Enter your agent code first.");
         headers["X-Agent-Code"] = state.agentCode;
@@ -258,11 +287,246 @@
           if (response.status === 403 && result.error === "Refresh the page to start a new session.") {
             sessionStorage.removeItem("localagent-session");
             state.sessionId = "";
-            throw new Error("The web session expired. Reload this page to reconnect.");
+            throw new Error("The browser session expired. Reload the page to reconnect.");
           }
           if (!response.ok) throw new Error(result.error || "Request failed (" + response.status + ").");
           return result;
         });
+    }
+
+    function safeMarkdownUrl(value) {
+        try {
+          const url = new URL(value, document.baseURI);
+          return url.protocol === "http:" || url.protocol === "https:" ? url.href : null;
+        } catch (_error) {
+          return null;
+        }
+    }
+
+    function appendInlineMarkdown(parent, text) {
+        const tokenPattern = /!\[([^\]]*)\]\(([^)\s]+)(?:\s+"([^"]*)")?\)|\[([^\]]+)\]\(([^)\s]+)(?:\s+"([^"]*)")?\)|`([^`]+)`|\*\*([\s\S]+?)\*\*|__([\s\S]+?)__|~~([\s\S]+?)~~|\*([^*\n]+)\*|_([^_\n]+)_|(https?:\/\/[^\s<]+)/g;
+        let cursor = 0;
+        let match;
+        while ((match = tokenPattern.exec(text)) !== null) {
+          if (match.index > cursor) parent.appendChild(document.createTextNode(text.slice(cursor, match.index)));
+          let node;
+          if (match[1] !== undefined) {
+            const url = safeMarkdownUrl(match[2]);
+            if (!url) {
+              parent.appendChild(document.createTextNode(match[0]));
+              cursor = tokenPattern.lastIndex;
+              continue;
+            }
+            node = document.createElement("img");
+            node.className = "markdown-image";
+            node.alt = match[1];
+            node.src = url;
+            node.loading = "lazy";
+            node.referrerPolicy = "no-referrer";
+            if (match[3]) node.title = match[3];
+          } else if (match[4] !== undefined || match[13] !== undefined) {
+            const label = match[4] !== undefined ? match[4] : match[13];
+            const rawUrl = match[4] !== undefined ? match[5] : match[13];
+            const url = safeMarkdownUrl(rawUrl);
+            if (!url) {
+              parent.appendChild(document.createTextNode(match[0]));
+              cursor = tokenPattern.lastIndex;
+              continue;
+            }
+            node = document.createElement("a");
+            node.href = url;
+            node.target = "_blank";
+            node.rel = "noopener noreferrer";
+            node.textContent = label;
+            if (match[4] !== undefined && match[6]) node.title = match[6];
+          } else if (match[7] !== undefined) {
+            node = document.createElement("code");
+            node.textContent = match[7];
+          } else if (match[8] !== undefined || match[9] !== undefined) {
+            node = document.createElement("strong");
+            appendInlineMarkdown(node, match[8] !== undefined ? match[8] : match[9]);
+          } else if (match[10] !== undefined) {
+            node = document.createElement("del");
+            appendInlineMarkdown(node, match[10]);
+          } else if (match[11] !== undefined || match[12] !== undefined) {
+            node = document.createElement("em");
+            appendInlineMarkdown(node, match[11] !== undefined ? match[11] : match[12]);
+          }
+          if (node) parent.appendChild(node);
+          cursor = tokenPattern.lastIndex;
+        }
+        if (cursor < text.length) parent.appendChild(document.createTextNode(text.slice(cursor)));
+    }
+
+    function splitTableRow(line) {
+        return line.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map(cell => cell.trim());
+    }
+
+    function isTableSeparator(line) {
+        const cells = splitTableRow(line);
+        return cells.length > 0 && cells.every(cell => /^:?-{3,}:?$/.test(cell));
+    }
+
+    function appendMarkdownBlocks(parent, source) {
+        const lines = source.replace(/\r\n?/g, "\n").split("\n");
+        let index = 0;
+        const isFence = line => /^\s*(`{3,}|~{3,})/.test(line);
+        const isList = line => /^\s*(?:[-*+]|\d+[.)])\s+/.test(line);
+        const isTable = at => at + 1 < lines.length && /\|/.test(lines[at]) && isTableSeparator(lines[at + 1]);
+        const isBlockStart = at => at < lines.length && (
+          isFence(lines[at]) ||
+          /^ {0,3}#{1,6}\s/.test(lines[at]) ||
+          /^ {0,3}(?:---+|\*\*\*+|___+)\s*$/.test(lines[at]) ||
+          /^ {0,3}>\s?/.test(lines[at]) ||
+          isList(lines[at]) ||
+          isTable(at)
+        );
+
+        while (index < lines.length) {
+          const line = lines[index];
+          if (!line.trim()) {
+            index++;
+            continue;
+          }
+
+          const fence = line.match(/^\s*(`{3,}|~{3,})\s*([^\s`]*)/);
+          if (fence) {
+            const marker = fence[1][0];
+            const codeLines = [];
+            index++;
+            while (index < lines.length && !(marker === "`"
+              ? /^\s*`{3,}\s*$/.test(lines[index])
+              : /^\s*~{3,}\s*$/.test(lines[index]))) {
+              codeLines.push(lines[index++]);
+            }
+            if (index < lines.length) index++;
+
+            const block = document.createElement("div");
+            block.className = "code-block";
+            const toolbar = document.createElement("div");
+            toolbar.className = "code-toolbar";
+            const language = document.createElement("span");
+            language.textContent = fence[2] || "Code";
+            const copy = document.createElement("button");
+            copy.className = "copy-code";
+            copy.type = "button";
+            copy.textContent = "Copy code";
+            const codeText = codeLines.join("\n");
+            copy.addEventListener("click", async () => {
+              try {
+                await navigator.clipboard.writeText(codeText);
+                copy.textContent = "Copied";
+                setTimeout(() => { copy.textContent = "Copy code"; }, 1400);
+              } catch (_error) {
+                toast("Couldn't copy automatically; select the code and copy it.");
+              }
+            });
+            toolbar.append(language, copy);
+            const pre = document.createElement("pre");
+            const code = document.createElement("code");
+            code.textContent = codeText;
+            pre.appendChild(code);
+            block.append(toolbar, pre);
+            parent.appendChild(block);
+            continue;
+          }
+
+          const heading = line.match(/^ {0,3}(#{1,6})\s+(.+?)\s*#*\s*$/);
+          if (heading) {
+            const element = document.createElement("h" + heading[1].length);
+            appendInlineMarkdown(element, heading[2]);
+            parent.appendChild(element);
+            index++;
+            continue;
+          }
+
+          if (/^ {0,3}(?:---+|\*\*\*+|___+)\s*$/.test(line)) {
+            parent.appendChild(document.createElement("hr"));
+            index++;
+            continue;
+          }
+
+          if (/^ {0,3}>\s?/.test(line)) {
+            const quote = document.createElement("blockquote");
+            const quoteLines = [];
+            while (index < lines.length && /^ {0,3}>\s?/.test(lines[index])) {
+              quoteLines.push(lines[index++].replace(/^ {0,3}>\s?/, ""));
+            }
+            appendMarkdownBlocks(quote, quoteLines.join("\n"));
+            parent.appendChild(quote);
+            continue;
+          }
+
+          if (isList(line)) {
+            const ordered = /^\s*\d+[.)]\s+/.test(line);
+            const list = document.createElement(ordered ? "ol" : "ul");
+            while (index < lines.length && isList(lines[index]) && /^\s*\d+[.)]\s+/.test(lines[index]) === ordered) {
+              const item = document.createElement("li");
+              item.textContent = "";
+              const content = lines[index++].replace(/^\s*(?:[-*+]|\d+[.)])\s+/, "");
+              appendInlineMarkdown(item, content);
+              list.appendChild(item);
+            }
+            parent.appendChild(list);
+            continue;
+          }
+
+          if (isTable(index)) {
+            const tableLines = [splitTableRow(lines[index])];
+            index += 2;
+            while (index < lines.length && lines[index].trim() && /\|/.test(lines[index])) {
+              tableLines.push(splitTableRow(lines[index++]));
+            }
+            const wrapper = document.createElement("div");
+            wrapper.className = "markdown-table-wrap";
+            const table = document.createElement("table");
+            table.className = "markdown-table";
+            const head = document.createElement("thead");
+            const headRow = document.createElement("tr");
+            tableLines[0].forEach(value => {
+              const cell = document.createElement("th");
+              appendInlineMarkdown(cell, value);
+              headRow.appendChild(cell);
+            });
+            head.appendChild(headRow);
+            table.appendChild(head);
+            const body = document.createElement("tbody");
+            tableLines.slice(1).forEach(row => {
+              const tableRow = document.createElement("tr");
+              tableLines[0].forEach((_value, column) => {
+                const cell = document.createElement("td");
+                appendInlineMarkdown(cell, row[column] || "");
+                tableRow.appendChild(cell);
+              });
+              body.appendChild(tableRow);
+            });
+            table.appendChild(body);
+            wrapper.appendChild(table);
+            parent.appendChild(wrapper);
+            continue;
+          }
+
+          const paragraphLines = [];
+          while (index < lines.length && lines[index].trim() && !isBlockStart(index)) {
+            paragraphLines.push(lines[index++]);
+          }
+          if (paragraphLines.length) {
+            const paragraph = document.createElement("p");
+            appendInlineMarkdown(paragraph, paragraphLines.join("\n"));
+            parent.appendChild(paragraph);
+          } else {
+            const paragraph = document.createElement("p");
+            appendInlineMarkdown(paragraph, lines[index++]);
+            parent.appendChild(paragraph);
+          }
+        }
+    }
+
+    function renderAssistantMessage(target, text) {
+        target.dataset.content = text;
+        target.replaceChildren();
+        target.classList.add("markdown-body");
+        appendMarkdownBlocks(target, text);
     }
 
     async function init() {
@@ -289,7 +553,8 @@
       $("welcome")?.remove();
       const el = document.createElement("div");
       el.className = "message " + role + (isError ? " error" : "");
-      el.textContent = text;
+      if (role === "assistant" && !isError) renderAssistantMessage(el, text);
+      else el.textContent = text;
       $("chat").appendChild(el);
       el.scrollIntoView({block: "nearest", behavior: "smooth"});
       return el;
@@ -329,7 +594,7 @@
           if (status.status === "queued") state.queueMessages.set(id, status.message);
           else state.queueMessages.delete(id);
           renderQueueNote();
-          if (status.partial && output && status.kind !== "desktop") output.textContent = status.partial;
+          if (status.partial && output && status.kind !== "desktop") renderAssistantMessage(output, status.partial);
           for (const approval of status.approvals || []) showApproval(approval);
           if (status.status === "done") {
             if (status.kind === "desktop" && status.result?.action === "screen_capture") {
@@ -337,7 +602,7 @@
             } else if (status.kind === "desktop" && !state.liveView) {
               captureDesktop();
             } else if (status.result?.reply && output) {
-              output.textContent = status.result.reply;
+              renderAssistantMessage(output, status.result.reply);
             }
             if (onDone) onDone(status.result);
             break;
@@ -539,7 +804,7 @@
     $("chatMode").addEventListener("click", () => setMode("chat"));
     $("agentMode").addEventListener("click", () => setMode("agent"));
     $("newChat").addEventListener("click", () => {
-      $("chat").innerHTML = '<div class="welcome" id="welcome"><h1>What can I help with?</h1><p>Your private AI runs on your home PC. Ask a regular question without a code, or unlock agent tools when you need them.</p></div>';
+      $("chat").innerHTML = '<div class="welcome" id="welcome"><h1>What can I help with?</h1><p>Your AI runs on your home PC. Ask a regular question, or unlock Agent mode for desktop tools.</p></div>';
       renderQueueNote();
     });
     $("capture").addEventListener("click", captureDesktop);
