@@ -129,7 +129,7 @@
     .small-button { background: #292929; border: 1px solid #404040; border-radius: 8px; padding: 7px 9px; font-size: 12px; }
     .small-button:hover { background: var(--surface-hover); }
     .screen-frame { flex: 0 0 auto; min-height: 190px; aspect-ratio: 16 / 10; background: #0c0c0c; border: 1px solid #3c3c3c; border-radius: 10px; overflow: hidden; position: relative; display: grid; place-items: center; }
-    .screen-frame img { display: none; width: 100%; height: 100%; object-fit: contain; touch-action: none; }
+    .screen-frame img { display: none; width: 100%; height: 100%; object-fit: contain; image-rendering: auto; touch-action: none; }
     .screen-frame img.ready { display: block; }
     .screen-empty { color: var(--muted); text-align: center; font-size: 12px; padding: 20px; line-height: 1.5; }
     .screen-frame.fullscreen { width: 100vw; height: 100vh; max-height: none; aspect-ratio: auto; border: 0; border-radius: 0; }
@@ -139,6 +139,8 @@
     .fps-control { display: grid; grid-template-columns: auto minmax(70px, 1fr) auto; align-items: center; gap: 9px; color: var(--muted); font-size: 11px; }
     .fps-control input { width: 100%; accent-color: var(--accent); }
     .fps-control output { min-width: 42px; color: var(--text); text-align: right; font-variant-numeric: tabular-nums; }
+    .preview-size-control { display: flex; align-items: center; gap: 9px; color: var(--muted); font-size: 11px; }
+    .preview-size-control select { background: #292929; border: 1px solid var(--line); color: var(--text); border-radius: 7px; padding: 6px 8px; }
     .desktop-control { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; }
     .desktop-control button { border: 1px solid #404040; background: #292929; border-radius: 8px; padding: 8px 5px; font-size: 12px; }
     .desktop-control button:hover { background: var(--surface-hover); }
@@ -273,7 +275,14 @@
           <input id="liveFps" type="range" min="1" max="30" step="1" value="2">
           <output id="liveFpsValue" for="liveFps">2 FPS</output>
         </label>
-        <div class="desktop-hint">Choose 1–30 FPS. At 12+ FPS, resolution and JPEG quality adapt downward to keep the stream responsive.</div>
+        <label class="preview-size-control" for="previewSize">
+          <span>Capture size</span>
+          <select id="previewSize">
+            <option value="auto">Auto</option>
+            <option value="720p">720p</option>
+          </select>
+        </label>
+        <div class="desktop-hint">Auto adapts resolution to the FPS target. 720p keeps a 1280×720 source and the browser scales it to fit; this interpolation does not restore missing detail and larger frames may reduce FPS.</div>
         <div class="desktop-hint" id="liveFpsStatus" role="status">Actual rate appears while Live view is running.</div>
         <div class="desktop-control">
           <button data-key="enter">Enter</button>
@@ -290,7 +299,7 @@
           <select id="keySelect" aria-label="Keyboard key"><option value="">Select key…</option></select>
           <button class="small-button" id="sendKey" type="button">Send key</button>
         </div>
-        <div class="desktop-hint">In full screen, keyboard, mouse movement, clicks, scrolling, and dragging are sent to the home PC. Press Escape to leave full screen. Ctrl+Alt+Delete is reserved by Windows.</div>
+        <div class="desktop-hint">In full screen, keyboard, mouse movement, clicks, scrolling, and dragging are sent to the home PC. Click inside the remote game first so it has focus. Some games ignore synthetic input; this does not bypass anti-cheat. Press Escape to leave full screen. Ctrl+Alt+Delete is reserved by Windows.</div>
         <form class="key-input" id="typeForm">
           <input id="typeText" maxlength="1000" placeholder="Type on home PC">
           <button class="small-button" type="submit">Type</button>
@@ -330,6 +339,7 @@
       activePolls: new Set(),
       pointerStart: null,
       pointerLast: null,
+      fullscreenHeldKeys: new Map(),
       cursorScreen: null,
       fullscreenInputQueue: [],
       fullscreenInputTimer: null,
@@ -339,6 +349,7 @@
       liveView: false,
       liveTimer: null,
       liveFps: 2,
+      previewSize: "auto",
       lastFrameAt: null,
       frameIntervals: [],
       context: 4096,
@@ -909,7 +920,8 @@
         state.fullscreenInputQueue.push({action, arguments: argumentsObject});
       }
       if (!state.fullscreenInputTimer && !state.fullscreenInputBusy) {
-        state.fullscreenInputTimer = setTimeout(flushFullscreenInputs, 25);
+        const immediate = ["key_down", "key_up", "mouse_button_down", "mouse_button_up"].includes(action);
+        state.fullscreenInputTimer = setTimeout(flushFullscreenInputs, immediate ? 0 : 25);
       }
     }
 
@@ -954,48 +966,55 @@
       };
     }
 
-    function finishDesktopPointer(clientX, clientY) {
+    function mouseButtonName(button) {
+      return ["left", "middle", "right"][button] || "left";
+    }
+
+    function desktopPointAt(clientX, clientY) {
+      const point = desktopCoordinatesAt(clientX, clientY);
+      if (point) {
+        updateCursor(point.previewX, point.previewY, state.cursorScreen.width, state.cursorScreen.height);
+      }
+      return point;
+    }
+
+    function finishDesktopPointer(clientX, clientY, pointerId) {
       if (!state.pointerStart || !state.cursorScreen) return;
-      const start = desktopCoordinatesAt(state.pointerStart.x, state.pointerStart.y);
-      const end = desktopCoordinatesAt(clientX, clientY);
-      const distance = Math.hypot(clientX - state.pointerStart.x, clientY - state.pointerStart.y);
-      const button = ["left", "middle", "right"][state.pointerStart.button];
+      if (pointerId !== undefined && state.pointerStart.pointerId !== pointerId) return;
+      const end = desktopPointAt(clientX, clientY);
+      if (!end) return;
+      const pointer = state.pointerStart;
       state.pointerStart = null;
       state.pointerLast = null;
-      updateCursor(end.previewX, end.previewY, state.cursorScreen.width, state.cursorScreen.height);
-      const send = isRemoteDesktopFullscreen()
-        ? (action, args) => enqueueFullscreenInput(action, args)
-        : (action, args) => desktopAction(action, args);
-      if (distance > 8) {
-        send("mouse_drag", {x: start.x, y: start.y, end_x: end.x, end_y: end.y});
-      } else {
-        send("mouse_click", {x: end.x, y: end.y, button, clicks: 1});
+      enqueueFullscreenInput("mouse_button_up", {
+        x: end.x,
+        y: end.y,
+        button: mouseButtonName(pointer.button)
+      });
+    }
+
+    function releaseFullscreenMouse() {
+      const pointer = state.pointerStart;
+      if (!pointer) return;
+      const location = state.pointerLast || {x: pointer.x, y: pointer.y};
+      const point = desktopPointAt(location.x, location.y);
+      state.pointerStart = null;
+      state.pointerLast = null;
+      if (point) {
+        enqueueFullscreenInput("mouse_button_up", {
+          x: point.x,
+          y: point.y,
+          button: mouseButtonName(pointer.button)
+        });
       }
     }
 
-    function forwardFullscreenKey(event) {
-      if (!isRemoteDesktopFullscreen()) return;
-      const modifierKey = ["Control", "Alt", "Shift", "Meta"].includes(event.key);
-      event.preventDefault();
-      if (modifierKey || event.isComposing || event.key === "Dead" || event.key === "Unidentified") return;
-
-      const modifiers = [];
-      if (event.ctrlKey) modifiers.push("ctrl");
-      if (event.altKey) modifiers.push("alt");
-      if (event.shiftKey && (event.key.length !== 1 || event.ctrlKey || event.altKey || event.metaKey)) {
-        modifiers.push("shift");
-      }
-      if (event.metaKey) modifiers.push("win");
-      if (event.key.length === 1 && modifiers.length === 0) {
-        enqueueFullscreenInput("keyboard_type", {text: event.key});
-        return;
-      }
-      if (event.key.length === 1 && event.getModifierState("AltGraph")) {
-        enqueueFullscreenInput("keyboard_type", {text: event.key});
-        return;
-      }
-
+    function fullscreenKeyName(event) {
       const keys = {
+        Control: "ctrl",
+        Alt: "alt",
+        Shift: "shift",
+        Meta: "win",
         " ": "space",
         ArrowLeft: "left",
         ArrowRight: "right",
@@ -1011,18 +1030,59 @@
         Home: "home",
         End: "end"
       };
-      const key = keys[event.key] || event.key;
-      if ((modifiers.includes("ctrl") && modifiers.includes("alt"))
-        && key.toLowerCase() === "delete") {
+      if (keys[event.key]) return keys[event.key];
+      if (/^[a-z0-9]$/i.test(event.key)) return event.key.toLowerCase();
+      if (/^F([1-9]|1[0-9]|2[0-4])$/i.test(event.key)) return event.key.toLowerCase();
+      return null;
+    }
+
+    function releaseFullscreenKeys() {
+      for (const [code, key] of state.fullscreenHeldKeys) {
+        enqueueFullscreenInput("key_up", {key});
+        state.fullscreenHeldKeys.delete(code);
+      }
+    }
+
+    function forwardFullscreenKey(event) {
+      if (!isRemoteDesktopFullscreen()) return;
+      event.preventDefault();
+      if (event.isComposing || event.key === "Dead" || event.key === "Unidentified") return;
+
+      const key = fullscreenKeyName(event);
+      if (!key) {
+        if (event.key.length === 1 && !event.ctrlKey && !event.altKey && !event.metaKey) {
+          enqueueFullscreenInput("keyboard_type", {text: event.key});
+        } else if (event.key.length === 1 && event.getModifierState("AltGraph")) {
+          enqueueFullscreenInput("keyboard_type", {text: event.key});
+        }
+        return;
+      }
+      if (event.ctrlKey && event.altKey && key === "delete") {
         toast("Ctrl+Alt+Delete is reserved by Windows and cannot be sent.");
         return;
       }
-      enqueueFullscreenInput("key_press", {key, modifiers});
-      if (event.key === "Escape") {
+      if (key === "escape") {
+        if (event.repeat) return;
+        enqueueFullscreenInput("key_press", {key});
         document.exitFullscreen().catch(error => {
           toast("Could not leave full screen: " + error.message);
         });
+        return;
       }
+      const code = event.code || key;
+      if (event.repeat || state.fullscreenHeldKeys.has(code)) return;
+      state.fullscreenHeldKeys.set(code, key);
+      enqueueFullscreenInput("key_down", {key});
+    }
+
+    function releaseFullscreenKey(event) {
+      if (!isRemoteDesktopFullscreen()) return;
+      const code = event.code || fullscreenKeyName(event);
+      const key = state.fullscreenHeldKeys.get(code);
+      if (!key) return;
+      event.preventDefault();
+      state.fullscreenHeldKeys.delete(code);
+      enqueueFullscreenInput("key_up", {key});
     }
 
     async function captureDesktop() {
@@ -1044,7 +1104,8 @@
       }
       try {
         const capture = await api(
-          "/api/desktop/capture?fps=" + encodeURIComponent(state.liveFps) + "&format=jpeg",
+          "/api/desktop/capture?fps=" + encodeURIComponent(state.liveFps)
+            + "&format=jpeg&size=" + encodeURIComponent(state.previewSize),
           {
             method: "GET",
             agent: true
@@ -1247,6 +1308,14 @@
       }
       localStorage.setItem("localagent-live-fps", String(state.liveFps));
     });
+    $("previewSize").addEventListener("change", () => {
+      state.previewSize = $("previewSize").value;
+      localStorage.setItem("localagent-preview-size", state.previewSize);
+      if (state.liveView && state.liveTimer) {
+        clearTimeout(state.liveTimer);
+        state.liveTimer = setTimeout(captureDesktop, 0);
+      }
+    });
     $("fullscreen").addEventListener("click", async () => {
       try {
         if (!document.fullscreenElement) {
@@ -1257,29 +1326,56 @@
       } catch (error) { toast("Full screen is unavailable: " + error.message); }
     });
     $("screen").addEventListener("pointerdown", event => {
-      if (!$("screen").classList.contains("ready") || event.button > 2) return;
-      state.pointerStart = {x: event.clientX, y: event.clientY, button: event.button};
+      if (!$("screen").classList.contains("ready") || event.button > 2 || state.pointerStart) return;
+      const point = desktopPointAt(event.clientX, event.clientY);
+      if (!point) return;
+      event.preventDefault();
+      event.currentTarget.setPointerCapture(event.pointerId);
+      state.pointerStart = {
+        x: event.clientX,
+        y: event.clientY,
+        pointerId: event.pointerId,
+        button: event.button
+      };
       state.pointerLast = {x: event.clientX, y: event.clientY};
       if (isRemoteDesktopFullscreen()) $("screenFrame").focus({preventScroll: true});
+      enqueueFullscreenInput("mouse_button_down", {
+        x: point.x,
+        y: point.y,
+        button: mouseButtonName(event.button)
+      });
+    });
+    $("screen").addEventListener("lostpointercapture", event => {
+      if (state.pointerStart?.pointerId === event.pointerId) releaseFullscreenMouse();
     });
     document.addEventListener("pointermove", event => {
       if (!state.cursorScreen) return;
-      if (state.pointerStart) state.pointerLast = {x: event.clientX, y: event.clientY};
-      const point = desktopCoordinatesAt(event.clientX, event.clientY);
+      const pointer = state.pointerStart;
+      if (pointer && pointer.pointerId === event.pointerId) {
+        state.pointerLast = {x: event.clientX, y: event.clientY};
+      }
+      const point = desktopPointAt(event.clientX, event.clientY);
       if (!point) return;
-      updateCursor(point.previewX, point.previewY, state.cursorScreen.width, state.cursorScreen.height);
-      if (!isRemoteDesktopFullscreen() || state.pointerStart) return;
+      if (pointer && pointer.pointerId === event.pointerId) {
+        const now = performance.now();
+        if (now - state.lastMouseMoveAt < 25) return;
+        state.lastMouseMoveAt = now;
+        enqueueFullscreenInput("move_mouse", {x: point.x, y: point.y});
+        return;
+      }
+      if (!isRemoteDesktopFullscreen()) return;
       const now = performance.now();
       if (now - state.lastMouseMoveAt < 60) return;
       state.lastMouseMoveAt = now;
       enqueueFullscreenInput("move_mouse", {x: point.x, y: point.y});
     });
     document.addEventListener("pointerup", event => {
-      finishDesktopPointer(event.clientX, event.clientY);
+      finishDesktopPointer(event.clientX, event.clientY, event.pointerId);
     });
     document.addEventListener("pointercancel", event => {
-      const last = state.pointerLast;
-      if (state.pointerStart && last) finishDesktopPointer(last.x, last.y);
+      if (state.pointerStart && state.pointerStart.pointerId === event.pointerId) {
+        releaseFullscreenMouse();
+      }
     });
     $("screenFrame").addEventListener("wheel", event => {
       if (!isRemoteDesktopFullscreen()) return;
@@ -1291,8 +1387,25 @@
       if (delta) enqueueFullscreenInput("mouse_scroll", {x: point.x, y: point.y, delta});
     }, {passive: false});
     document.addEventListener("keydown", forwardFullscreenKey, true);
+    document.addEventListener("keyup", releaseFullscreenKey, true);
+    document.addEventListener("fullscreenchange", () => {
+      if (!isRemoteDesktopFullscreen()) {
+        releaseFullscreenKeys();
+        releaseFullscreenMouse();
+      }
+    });
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) {
+        releaseFullscreenKeys();
+        releaseFullscreenMouse();
+      }
+    });
+    window.addEventListener("blur", () => {
+      releaseFullscreenKeys();
+      releaseFullscreenMouse();
+    });
     $("screenFrame").addEventListener("contextmenu", event => {
-      if (isRemoteDesktopFullscreen()) event.preventDefault();
+      event.preventDefault();
     });
     $("typeForm").addEventListener("submit", event => {
       event.preventDefault();
@@ -1356,6 +1469,11 @@
       $("liveFps").value = String(savedLiveFps);
     }
     $("liveFpsValue").value = state.liveFps + " FPS";
+    const savedPreviewSize = localStorage.getItem("localagent-preview-size");
+    if (savedPreviewSize === "auto" || savedPreviewSize === "720p") {
+      state.previewSize = savedPreviewSize;
+    }
+    $("previewSize").value = state.previewSize;
     const savedContext = Number(localStorage.getItem("localagent-context"));
     if ([2048, 4096, 8192, 16384, 32768].includes(savedContext)) {
       state.context = savedContext;
