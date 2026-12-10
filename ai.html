@@ -22,7 +22,7 @@
 
     * { box-sizing: border-box; }
     body { margin: 0; background: var(--bg); color: var(--text); min-height: 100vh; }
-    button, input, textarea { font: inherit; }
+    button, input, textarea, select { font: inherit; }
     button { color: inherit; cursor: pointer; }
     .app { display: flex; min-height: 100vh; }
     .sidebar {
@@ -91,9 +91,12 @@
       padding: 6px 12px; font-size: 12px;
     }
     .mode.active { background: #303030; border-color: #555; color: var(--text); }
-    .agent-code { min-width: 0; flex: 1; display: none; }
-    .agent-code.visible { display: block; }
-    .agent-code input { width: 100%; background: #292929; border: 1px solid var(--line); color: var(--text); border-radius: 8px; padding: 8px 10px; outline: none; }
+    .agent-code { min-width: 0; flex: 1; display: none; gap: 6px; }
+    .agent-code.visible { display: flex; }
+    .agent-code input { min-width: 0; flex: 1; background: #292929; border: 1px solid var(--line); color: var(--text); border-radius: 8px; padding: 8px 10px; outline: none; }
+    .model-picker { display: flex; align-items: center; gap: 8px; padding: 0 4px 8px; }
+    .model-picker label { color: var(--muted); font-size: 12px; }
+    .model-picker select, .key-send-row select { min-width: 0; flex: 1; background: #292929; border: 1px solid var(--line); color: var(--text); border-radius: 8px; padding: 7px 9px; }
     .composer { background: #2f2f2f; border: 1px solid #444; border-radius: 24px; padding: 11px 12px 10px 16px; box-shadow: 0 8px 30px rgba(0,0,0,.12); }
     .composer:focus-within { border-color: #626262; }
     textarea { display: block; resize: none; width: 100%; min-height: 34px; max-height: 180px; border: 0; outline: 0; background: transparent; color: var(--text); line-height: 1.5; padding: 3px 2px; }
@@ -125,6 +128,10 @@
     .desktop-control { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; }
     .desktop-control button { border: 1px solid #404040; background: #292929; border-radius: 8px; padding: 8px 5px; font-size: 12px; }
     .desktop-control button:hover { background: var(--surface-hover); }
+    .key-modifiers { display: flex; flex-wrap: wrap; gap: 6px; }
+    .key-modifiers button { border: 1px solid #404040; background: #292929; border-radius: 7px; padding: 6px 9px; font-size: 11px; }
+    .key-modifiers button.active { border-color: var(--accent); background: #153a32; color: #d9fff3; }
+    .key-send-row { display: flex; gap: 6px; }
     .key-input { display: flex; gap: 6px; }
     .key-input input { min-width: 0; flex: 1; border: 1px solid #404040; background: #242424; color: var(--text); border-radius: 8px; padding: 8px; }
     .approval-backdrop { display: none; position: fixed; inset: 0; z-index: 10; background: rgba(0,0,0,.7); place-items: center; padding: 18px; }
@@ -170,7 +177,7 @@
 
     <main class="main">
       <header class="topbar">
-        <div class="model-label">Qwen 3 · 4B <small>fixed model</small></div>
+        <div class="model-label"><span id="modelLabel">qwen3:4b</span> <small id="modelHint">default model</small></div>
         <div class="connection"><span class="dot" id="statusDot"></span><span id="statusText">Connecting to home PC…</span></div>
       </header>
       <section class="content">
@@ -186,7 +193,16 @@
             <button class="mode" id="agentMode">Agent</button>
             <div class="agent-code" id="agentCodeWrap">
               <input id="agentCode" type="password" autocomplete="off" placeholder="Agent code (kept in memory only)" aria-label="Agent code">
+              <button class="small-button" id="loadModels" type="button">Load models</button>
             </div>
+          </div>
+          <div class="model-picker" id="modelPicker">
+            <label for="modelSelect">Model</label>
+            <select id="modelSelect" aria-label="Ollama model">
+              <option value="qwen3:4b">Qwen3:4b · Deep thinking (slower)</option>
+              <option value="qwen3:1.7b">Qwen3:1.7b · Fast answers</option>
+            </select>
+            <button class="small-button" id="refreshModels" type="button" aria-label="Refresh model list" hidden>↻</button>
           </div>
           <form class="composer" id="composer">
             <textarea id="prompt" rows="1" placeholder="Message LocalAgent" aria-label="Message LocalAgent"></textarea>
@@ -214,12 +230,23 @@
         <img id="screen" alt="Home PC desktop preview">
         <span class="cursor-marker" id="cursorMarker"></span>
       </div>
-      <div class="desktop-hint">Tap or click the preview to move and click the PC. Drag to move windows. Live view refreshes every 2 seconds and stops when you switch to Chat.</div>
+      <div class="desktop-hint">Tap or click the preview to move and click the PC. Drag to move windows. Live view targets 2 frames per second and stops when you switch to Chat.</div>
       <div class="desktop-control">
         <button data-key="enter">Enter</button>
         <button data-key="tab">Tab</button>
         <button data-key="escape">Esc</button>
       </div>
+      <div class="key-modifiers" aria-label="Keyboard shortcut modifiers">
+        <button type="button" data-modifier="ctrl" aria-pressed="false">Ctrl</button>
+        <button type="button" data-modifier="alt" aria-pressed="false">Alt</button>
+        <button type="button" data-modifier="shift" aria-pressed="false">Shift</button>
+        <button type="button" data-modifier="win" aria-pressed="false">Win</button>
+      </div>
+      <div class="key-send-row">
+        <select id="keySelect" aria-label="Keyboard key"><option value="">Select key…</option></select>
+        <button class="small-button" id="sendKey" type="button">Send key</button>
+      </div>
+      <div class="desktop-hint">Use modifiers for shortcuts the browser normally captures. Ctrl+Alt+Delete is reserved by Windows and cannot be sent.</div>
       <form class="key-input" id="typeForm">
         <input id="typeText" maxlength="1000" placeholder="Type on home PC">
         <button class="small-button" type="submit">Type</button>
@@ -243,10 +270,14 @@
     // Replace this URL with the HTTPS Tailscale Serve address for your home PC.
     const API_BASE = "https://rogert.tail2064de.ts.net";
     const MODEL = "qwen3:4b";
+    const FAST_MODEL = "qwen3:1.7b";
+    const PUBLIC_MODELS = [MODEL, FAST_MODEL];
     const state = {
       sessionId: sessionStorage.getItem("localagent-session") || "",
       agentCode: "",
       mode: "chat",
+      model: MODEL,
+      modelsUnlocked: false,
       queueMessages: new Map(),
       pendingApprovals: new Set(),
       approvalQueue: [],
@@ -269,6 +300,74 @@
 
     function renderQueueNote() {
       $("queueNote").textContent = state.queueMessages.values().next().value || "";
+    }
+
+    function updateModelLabel() {
+      $("modelLabel").textContent = state.model;
+      $("modelHint").textContent = state.model === MODEL
+        ? "Deep thinking · slower"
+        : state.model === FAST_MODEL
+          ? "Fast answers"
+          : "Agent-code model";
+    }
+
+    function setPublicModelOptions() {
+      const select = $("modelSelect");
+      const options = [
+        [MODEL, "Qwen3:4b · Deep thinking (slower)"],
+        [FAST_MODEL, "Qwen3:1.7b · Fast answers"]
+      ];
+      select.replaceChildren(...options.map(([value, label]) => {
+        const option = document.createElement("option");
+        option.value = value;
+        option.textContent = label;
+        return option;
+      }));
+      if (!PUBLIC_MODELS.includes(state.model)) state.model = MODEL;
+      select.value = state.model;
+      updateModelLabel();
+    }
+
+    async function loadModels() {
+      state.agentCode = $("agentCode").value;
+      if (!state.agentCode) {
+        toast("Enter your agent code first.");
+        return;
+      }
+      $("loadModels").disabled = true;
+      $("refreshModels").disabled = true;
+      try {
+        const result = await api("/api/models", {agent: true});
+        if (!Array.isArray(result.models) || result.models.some(model => typeof model !== "string")) {
+          throw new Error("The home PC returned an invalid model list.");
+        }
+        const models = Array.from(new Set([...PUBLIC_MODELS, ...result.models]));
+        const select = $("modelSelect");
+        const selected = state.model;
+        select.replaceChildren(...models.map(model => {
+          const option = document.createElement("option");
+          option.value = model;
+          option.textContent = model === MODEL
+            ? "Qwen3:4b · Deep thinking (slower)"
+            : model === FAST_MODEL
+              ? "Qwen3:1.7b · Fast answers"
+              : model;
+          return option;
+        }));
+        state.model = models.includes(selected) ? selected : MODEL;
+        select.value = state.model;
+        state.modelsUnlocked = true;
+        $("refreshModels").hidden = false;
+        updateModelLabel();
+      } catch (error) {
+        state.modelsUnlocked = false;
+        $("refreshModels").hidden = true;
+        setPublicModelOptions();
+        toast(error.message);
+      } finally {
+        $("loadModels").disabled = false;
+        $("refreshModels").disabled = false;
+      }
     }
 
     function api(path, options = {}) {
@@ -633,8 +732,9 @@
     }
 
     async function sendMessage(text) {
-      if (state.mode === "agent") state.agentCode = $("agentCode").value;
+      state.agentCode = $("agentCode").value;
       const agent = state.mode === "agent";
+      const authenticated = agent || !PUBLIC_MODELS.includes(state.model);
       const history = Array.from($("chat").querySelectorAll(".message"))
         .filter(el => el.dataset.role && !el.classList.contains("error"))
         .slice(-30)
@@ -647,12 +747,12 @@
       try {
         const result = await api("/api/requests", {
           method: "POST",
-          agent,
-          body: JSON.stringify({mode: state.mode, history, text})
+          agent: authenticated,
+          body: JSON.stringify({mode: state.mode, model: state.model, history, text})
         });
         if (result.message) state.queueMessages.set(result.request_id, result.message);
         renderQueueNote();
-        pollRequest(result.request_id, agent, output);
+        pollRequest(result.request_id, authenticated, output);
       } catch (error) {
         output.classList.add("error");
         output.textContent = error.message;
@@ -687,9 +787,11 @@
     }
 
     async function captureDesktop() {
+      const captureStarted = performance.now();
       if (state.mode !== "agent") {
         setMode("agent");
         $("agentCode").focus();
+        if (state.liveView) stopLiveView();
         toast("Switch to Agent mode to view the home PC.");
         return;
       }
@@ -697,6 +799,7 @@
       if (!state.agentCode) {
         setMode("agent");
         $("agentCode").focus();
+        if (state.liveView) stopLiveView();
         toast("Enter your agent code to view the home PC.");
         return;
       }
@@ -709,12 +812,17 @@
       } catch (error) {
         if (state.liveView) stopLiveView();
         toast(error.message);
+      } finally {
+        if (state.liveView) {
+          const delay = Math.max(0, 500 - (performance.now() - captureStarted));
+          state.liveTimer = setTimeout(captureDesktop, delay);
+        }
       }
     }
 
     function stopLiveView() {
       state.liveView = false;
-      if (state.liveTimer) clearInterval(state.liveTimer);
+      if (state.liveTimer) clearTimeout(state.liveTimer);
       state.liveTimer = null;
       $("liveView").textContent = "Live view";
     }
@@ -740,14 +848,20 @@
       state.liveView = true;
       $("liveView").textContent = "Stop live";
       captureDesktop();
-      state.liveTimer = setInterval(captureDesktop, 2000);
     }
 
     function showScreen(capture) {
       $("screen").src = "data:image/jpeg;base64," + capture.image_base64;
       $("screen").classList.add("ready");
       $("screenEmpty").style.display = "none";
-      state.cursorScreen = {width: capture.width, height: capture.height};
+      state.cursorScreen = {
+        width: capture.width,
+        height: capture.height,
+        screenLeft: capture.screen_left || 0,
+        screenTop: capture.screen_top || 0,
+        screenWidth: capture.screen_width || capture.width,
+        screenHeight: capture.screen_height || capture.height
+      };
       if (capture.cursor_x !== undefined) updateCursor(capture.cursor_x, capture.cursor_y, capture.width, capture.height);
     }
 
@@ -803,6 +917,20 @@
     });
     $("chatMode").addEventListener("click", () => setMode("chat"));
     $("agentMode").addEventListener("click", () => setMode("agent"));
+    $("agentCode").addEventListener("input", () => {
+      state.agentCode = $("agentCode").value;
+      if (state.modelsUnlocked) {
+        state.modelsUnlocked = false;
+        $("refreshModels").hidden = true;
+        setPublicModelOptions();
+      }
+    });
+    $("loadModels").addEventListener("click", loadModels);
+    $("refreshModels").addEventListener("click", loadModels);
+    $("modelSelect").addEventListener("change", () => {
+      state.model = $("modelSelect").value;
+      updateModelLabel();
+    });
     $("newChat").addEventListener("click", () => {
       $("chat").innerHTML = '<div class="welcome" id="welcome"><h1>What can I help with?</h1><p>Your AI runs on your home PC. Ask a regular question, or unlock Agent mode for desktop tools.</p></div>';
       renderQueueNote();
@@ -829,14 +957,19 @@
       const drawnWidth = width * scale, drawnHeight = height * scale;
       const offsetX = (rect.width - drawnWidth) / 2, offsetY = (rect.height - drawnHeight) / 2;
       const toScreen = (x, y) => ({
-        x: Math.max(0, Math.min(width - 1, Math.round((x - rect.left - offsetX) / scale))),
-        y: Math.max(0, Math.min(height - 1, Math.round((y - rect.top - offsetY) / scale)))
+        previewX: Math.max(0, Math.min(width - 1, Math.round((x - rect.left - offsetX) / scale))),
+        previewY: Math.max(0, Math.min(height - 1, Math.round((y - rect.top - offsetY) / scale)))
       });
-      const start = toScreen(state.pointerStart.x, state.pointerStart.y);
-      const end = toScreen(event.clientX, event.clientY);
+      const toDesktop = point => ({
+        x: state.cursorScreen.screenLeft + Math.round(point.previewX * (state.cursorScreen.screenWidth - 1) / Math.max(1, width - 1)),
+        y: state.cursorScreen.screenTop + Math.round(point.previewY * (state.cursorScreen.screenHeight - 1) / Math.max(1, height - 1))
+      });
+      const start = toDesktop(toScreen(state.pointerStart.x, state.pointerStart.y));
+      const endPreview = toScreen(event.clientX, event.clientY);
+      const end = toDesktop(endPreview);
       const distance = Math.hypot(event.clientX - state.pointerStart.x, event.clientY - state.pointerStart.y);
       state.pointerStart = null;
-      updateCursor(end.x, end.y, width, height);
+      updateCursor(endPreview.previewX, endPreview.previewY, width, height);
       if (distance > 8) desktopAction("mouse_drag", {x: start.x, y: start.y, end_x: end.x, end_y: end.y});
       else desktopAction("mouse_click", {x: end.x, y: end.y, button: "left", clicks: 1});
     });
@@ -850,7 +983,54 @@
     document.querySelectorAll("[data-key]").forEach(button => {
       button.addEventListener("click", () => desktopAction("key_press", {key: button.dataset.key}));
     });
+    document.querySelectorAll("[data-modifier]").forEach(button => {
+      button.addEventListener("click", () => {
+        const active = button.classList.toggle("active");
+        button.setAttribute("aria-pressed", String(active));
+      });
+    });
+    const keyOptions = [
+      ["Enter", "enter"], ["Tab", "tab"], ["Escape", "escape"],
+      ["Backspace", "backspace"], ["Delete", "delete"], ["Insert", "insert"],
+      ["Home", "home"], ["End", "end"], ["Page Up", "pageup"],
+      ["Page Down", "pagedown"], ["Space", "space"], ["Left Arrow", "left"],
+      ["Up Arrow", "up"], ["Right Arrow", "right"], ["Down Arrow", "down"],
+      ["Print Screen", "printscreen"], ["Pause", "pause"], ["Caps Lock", "capslock"],
+      ["Num Lock", "numlock"], ["Scroll Lock", "scrolllock"], ["Menu", "menu"],
+      ["Windows", "win"], ["-", "-"], ["=", "="], ["[", "["], ["]", "]"],
+      ["\\", "\\"], [";", ";"], ["'", "'"], [",", ","], [".", "."],
+      ["/", "/"], ["`", "`"]
+    ];
+    for (const letter of "abcdefghijklmnopqrstuvwxyz") keyOptions.push([letter.toUpperCase(), letter]);
+    for (let digit = 0; digit <= 9; digit++) keyOptions.push([String(digit), String(digit)]);
+    for (let functionKey = 1; functionKey <= 24; functionKey++) {
+      keyOptions.push(["F" + functionKey, "f" + functionKey]);
+    }
+    for (let digit = 0; digit <= 9; digit++) keyOptions.push(["Numpad " + digit, "numpad" + digit]);
+    keyOptions.push(
+      ["Numpad Add", "numpadadd"], ["Numpad Subtract", "numpadsubtract"],
+      ["Numpad Multiply", "numpadmultiply"], ["Numpad Divide", "numpaddivide"],
+      ["Numpad Decimal", "numpaddecimal"], ["Numpad Enter", "numpadenter"]
+    );
+    for (const [label, value] of keyOptions) {
+      const option = document.createElement("option");
+      option.value = value;
+      option.textContent = label;
+      $("keySelect").appendChild(option);
+    }
+    $("sendKey").addEventListener("click", () => {
+      const key = $("keySelect").value;
+      if (!key) {
+        toast("Choose a key to send.");
+        return;
+      }
+      const modifiers = Array.from(document.querySelectorAll("[data-modifier].active"))
+        .map(button => button.dataset.modifier);
+      desktopAction("key_press", {key, modifiers});
+    });
 
+    setPublicModelOptions();
+    updateModelLabel();
     init();
   </script>
 </body>
