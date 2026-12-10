@@ -438,6 +438,9 @@
     }
 
     function api(path, options = {}) {
+      if (location.protocol === "file:") {
+        throw new Error("Open LocalAgent from its configured website origin; local file pages are blocked by backend origin security.");
+      }
       if (API_BASE.includes("YOUR-HOME-PC")) {
         throw new Error("Set API_BASE in website/index.html to your Tailscale Serve HTTPS address.");
       }
@@ -732,7 +735,9 @@
           : "Backend ready · agent code unavailable";
         $("statusDot").classList.add("online");
       } catch (error) {
-        $("statusText").textContent = "Home PC unavailable";
+        $("statusText").textContent = location.protocol === "file:"
+          ? "Open configured website"
+          : "Home PC unavailable";
         $("sideStatus").textContent = error.message;
       }
     }
