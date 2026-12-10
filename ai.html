@@ -98,6 +98,7 @@
     .model-picker label { color: var(--muted); font-size: 12px; }
     .model-picker select, .key-send-row select { min-width: 0; flex: 1; background: #292929; border: 1px solid var(--line); color: var(--text); border-radius: 8px; padding: 7px 9px; }
     .chat-settings { margin: 0 4px 10px; padding: 9px 11px; border: 1px solid var(--line); border-radius: 9px; background: #262626; }
+    .chat-settings[hidden], .desktop-actions[hidden], .desktop-locked[hidden], .desktop-unlocked[hidden] { display: none; }
     .chat-settings summary { color: var(--muted); font-size: 12px; cursor: pointer; }
     .chat-settings-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding-top: 11px; }
     .chat-setting { display: grid; gap: 6px; color: var(--muted); font-size: 11px; }
@@ -119,6 +120,9 @@
       width: 360px; flex: 0 0 360px; padding: 16px; background: var(--sidebar); border-left: 1px solid rgba(255,255,255,.05);
       display: flex; flex-direction: column; gap: 12px;
     }
+    .desktop-locked { display: grid; gap: 10px; padding: 14px; border: 1px solid var(--line); border-radius: 10px; background: #222; }
+    .desktop-locked p { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.5; }
+    .desktop-unlocked { display: flex; flex-direction: column; gap: 12px; }
     .desktop-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
     .desktop-head h2 { font-size: 14px; margin: 0; font-weight: 600; }
     .desktop-actions { display: flex; gap: 6px; }
@@ -203,7 +207,7 @@
             <button class="mode" id="agentMode">Agent</button>
             <div class="agent-code" id="agentCodeWrap">
               <input id="agentCode" type="password" autocomplete="off" placeholder="Agent code (kept in memory only)" aria-label="Agent code">
-              <button class="small-button" id="loadModels" type="button">Load models</button>
+              <button class="small-button" id="loadModels" type="button">Unlock &amp; load models</button>
             </div>
           </div>
           <div class="model-picker" id="modelPicker">
@@ -214,7 +218,7 @@
             </select>
             <button class="small-button" id="refreshModels" type="button" aria-label="Refresh model list" hidden>↻</button>
           </div>
-          <details class="chat-settings">
+          <details class="chat-settings" id="chatSettings" hidden>
             <summary>Response settings</summary>
             <div class="chat-settings-grid">
               <label class="chat-setting" for="contextSize">
@@ -248,44 +252,50 @@
     <aside class="desktop">
       <div class="desktop-head">
         <h2>Home PC</h2>
-        <div class="desktop-actions">
+        <div class="desktop-actions" id="desktopActions" hidden>
           <button class="small-button" id="capture">Refresh</button>
           <button class="small-button" id="liveView">Live view</button>
           <button class="small-button" id="fullscreen">Full screen</button>
         </div>
       </div>
-      <div class="screen-frame" id="screenFrame">
-        <div class="screen-empty" id="screenEmpty">Unlock Agent mode to view your desktop.<br><br>Refresh for a snapshot or start Live view.</div>
-        <img id="screen" alt="Home PC desktop preview">
-        <span class="cursor-marker" id="cursorMarker"></span>
+      <div class="desktop-locked" id="desktopLocked">
+        <p>Desktop viewing and controls are locked. Unlock Agent access with your code to continue.</p>
+        <button class="small-button" id="unlockDesktop" type="button">Enter agent code</button>
       </div>
-      <label class="fps-control" for="liveFps">
-        <span>Live FPS</span>
-        <input id="liveFps" type="range" min="1" max="30" step="1" value="2">
-        <output id="liveFpsValue" for="liveFps">2 FPS</output>
-      </label>
-      <div class="desktop-hint">Choose 1–30 FPS. At 12+ FPS, resolution and JPEG quality adapt downward to keep the stream responsive.</div>
-      <div class="desktop-hint" id="liveFpsStatus" role="status">Actual rate appears while Live view is running.</div>
-      <div class="desktop-control">
-        <button data-key="enter">Enter</button>
-        <button data-key="tab">Tab</button>
-        <button data-key="escape">Esc</button>
+      <div class="desktop-unlocked" id="desktopUnlocked" hidden>
+        <div class="screen-frame" id="screenFrame">
+          <div class="screen-empty" id="screenEmpty">Unlock Agent mode to view your desktop.<br><br>Refresh for a snapshot or start Live view.</div>
+          <img id="screen" alt="Home PC desktop preview">
+          <span class="cursor-marker" id="cursorMarker"></span>
+        </div>
+        <label class="fps-control" for="liveFps">
+          <span>Live FPS</span>
+          <input id="liveFps" type="range" min="1" max="30" step="1" value="2">
+          <output id="liveFpsValue" for="liveFps">2 FPS</output>
+        </label>
+        <div class="desktop-hint">Choose 1–30 FPS. At 12+ FPS, resolution and JPEG quality adapt downward to keep the stream responsive.</div>
+        <div class="desktop-hint" id="liveFpsStatus" role="status">Actual rate appears while Live view is running.</div>
+        <div class="desktop-control">
+          <button data-key="enter">Enter</button>
+          <button data-key="tab">Tab</button>
+          <button data-key="escape">Esc</button>
+        </div>
+        <div class="key-modifiers" aria-label="Keyboard shortcut modifiers">
+          <button type="button" data-modifier="ctrl" aria-pressed="false">Ctrl</button>
+          <button type="button" data-modifier="alt" aria-pressed="false">Alt</button>
+          <button type="button" data-modifier="shift" aria-pressed="false">Shift</button>
+          <button type="button" data-modifier="win" aria-pressed="false">Win</button>
+        </div>
+        <div class="key-send-row">
+          <select id="keySelect" aria-label="Keyboard key"><option value="">Select key…</option></select>
+          <button class="small-button" id="sendKey" type="button">Send key</button>
+        </div>
+        <div class="desktop-hint">Use modifiers for shortcuts the browser normally captures. Ctrl+Alt+Delete is reserved by Windows and cannot be sent.</div>
+        <form class="key-input" id="typeForm">
+          <input id="typeText" maxlength="1000" placeholder="Type on home PC">
+          <button class="small-button" type="submit">Type</button>
+        </form>
       </div>
-      <div class="key-modifiers" aria-label="Keyboard shortcut modifiers">
-        <button type="button" data-modifier="ctrl" aria-pressed="false">Ctrl</button>
-        <button type="button" data-modifier="alt" aria-pressed="false">Alt</button>
-        <button type="button" data-modifier="shift" aria-pressed="false">Shift</button>
-        <button type="button" data-modifier="win" aria-pressed="false">Win</button>
-      </div>
-      <div class="key-send-row">
-        <select id="keySelect" aria-label="Keyboard key"><option value="">Select key…</option></select>
-        <button class="small-button" id="sendKey" type="button">Send key</button>
-      </div>
-      <div class="desktop-hint">Use modifiers for shortcuts the browser normally captures. Ctrl+Alt+Delete is reserved by Windows and cannot be sent.</div>
-      <form class="key-input" id="typeForm">
-        <input id="typeText" maxlength="1000" placeholder="Type on home PC">
-        <button class="small-button" type="submit">Type</button>
-      </form>
     </aside>
   </div>
 
@@ -369,6 +379,14 @@
       updateModelLabel();
     }
 
+    function updateLockedFeatures() {
+      const unlocked = state.modelsUnlocked;
+      $("chatSettings").hidden = !unlocked;
+      $("desktopActions").hidden = !unlocked;
+      $("desktopLocked").hidden = unlocked;
+      $("desktopUnlocked").hidden = !unlocked;
+    }
+
     async function loadModels() {
       state.agentCode = $("agentCode").value;
       if (!state.agentCode) {
@@ -377,12 +395,14 @@
       }
       $("loadModels").disabled = true;
       $("refreshModels").disabled = true;
+      $("agentCode").disabled = true;
       try {
         const result = await api("/api/models", {agent: true});
         if (!Array.isArray(result.models) || result.models.some(model => typeof model !== "string")) {
           throw new Error("The home PC returned an invalid model list.");
         }
-        const models = Array.from(new Set([...PUBLIC_MODELS, ...result.models]));
+        const installedModels = Array.from(new Set(result.models));
+        const models = Array.from(new Set([...PUBLIC_MODELS, ...installedModels]));
         const select = $("modelSelect");
         const selected = state.model;
         select.replaceChildren(...models.map(model => {
@@ -398,16 +418,22 @@
         state.model = models.includes(selected) ? selected : MODEL;
         select.value = state.model;
         state.modelsUnlocked = true;
+        updateLockedFeatures();
         $("refreshModels").hidden = false;
         updateModelLabel();
+        toast(installedModels.length
+          ? "Loaded " + installedModels.length + " installed Ollama model(s)."
+          : "No installed Ollama models were found. Check the Ollama models folder.");
       } catch (error) {
         state.modelsUnlocked = false;
+        updateLockedFeatures();
         $("refreshModels").hidden = true;
         setPublicModelOptions();
         toast(error.message);
       } finally {
         $("loadModels").disabled = false;
         $("refreshModels").disabled = false;
+        $("agentCode").disabled = false;
       }
     }
 
@@ -797,11 +823,16 @@
     async function sendMessage(text) {
       state.agentCode = $("agentCode").value;
       const agent = state.mode === "agent";
-      const authenticated = agent || !PUBLIC_MODELS.includes(state.model);
+      const authenticated = agent || state.modelsUnlocked || !PUBLIC_MODELS.includes(state.model);
       const history = Array.from($("chat").querySelectorAll(".message"))
         .filter(el => el.dataset.role && !el.classList.contains("error"))
         .slice(-30)
         .map(el => ({role: el.dataset.role, content: el.dataset.content || el.textContent}));
+      const requestBody = {mode: state.mode, model: state.model, history, text};
+      if (state.modelsUnlocked) {
+        requestBody.context = state.context;
+        requestBody.temperature = state.temperature;
+      }
       const user = addMessage("user", text);
       user.dataset.role = "user";
       user.dataset.content = text;
@@ -811,14 +842,7 @@
         const result = await api("/api/requests", {
           method: "POST",
           agent: authenticated,
-          body: JSON.stringify({
-            mode: state.mode,
-            model: state.model,
-            context: state.context,
-            temperature: state.temperature,
-            history,
-            text
-          })
+          body: JSON.stringify(requestBody)
         });
         if (result.message) state.queueMessages.set(result.request_id, result.message);
         renderQueueNote();
@@ -1032,6 +1056,10 @@
     });
     $("chatMode").addEventListener("click", () => setMode("chat"));
     $("agentMode").addEventListener("click", () => setMode("agent"));
+    $("unlockDesktop").addEventListener("click", () => {
+      setMode("agent");
+      $("agentCode").focus();
+    });
     $("agentCode").addEventListener("input", () => {
       state.agentCode = $("agentCode").value;
       if (state.modelsUnlocked) {
@@ -1039,6 +1067,7 @@
         $("refreshModels").hidden = true;
         setPublicModelOptions();
       }
+      updateLockedFeatures();
     });
     $("loadModels").addEventListener("click", loadModels);
     $("refreshModels").addEventListener("click", loadModels);
@@ -1064,17 +1093,6 @@
     $("liveFps").addEventListener("input", () => {
       state.liveFps = Math.max(1, Math.min(30, Number($("liveFps").value) || 2));
       $("liveFpsValue").value = state.liveFps + " FPS";
-      const savedContext = Number(localStorage.getItem("localagent-context"));
-      if ([2048, 4096, 8192, 16384, 32768].includes(savedContext)) {
-        state.context = savedContext;
-        $("contextSize").value = String(savedContext);
-      }
-      const savedTemperature = Number(localStorage.getItem("localagent-temperature"));
-      if (Number.isFinite(savedTemperature) && savedTemperature >= 0 && savedTemperature <= 2) {
-        state.temperature = savedTemperature;
-        $("temperature").value = String(savedTemperature);
-      }
-      $("temperatureValue").value = state.temperature.toFixed(1);
       if (state.liveView && state.liveTimer) {
         clearTimeout(state.liveTimer);
         state.liveTimer = setTimeout(captureDesktop, 0);
@@ -1179,8 +1197,20 @@
       $("liveFps").value = String(savedLiveFps);
     }
     $("liveFpsValue").value = state.liveFps + " FPS";
+    const savedContext = Number(localStorage.getItem("localagent-context"));
+    if ([2048, 4096, 8192, 16384, 32768].includes(savedContext)) {
+      state.context = savedContext;
+      $("contextSize").value = String(savedContext);
+    }
+    const savedTemperature = Number(localStorage.getItem("localagent-temperature"));
+    if (Number.isFinite(savedTemperature) && savedTemperature >= 0 && savedTemperature <= 2) {
+      state.temperature = savedTemperature;
+      $("temperature").value = String(savedTemperature);
+    }
+    $("temperatureValue").value = state.temperature.toFixed(1);
     setPublicModelOptions();
     updateModelLabel();
+    updateLockedFeatures();
     init();
   </script>
 </body>
