@@ -263,7 +263,7 @@
         <button class="small-button" id="unlockDesktop" type="button">Enter agent code</button>
       </div>
       <div class="desktop-unlocked" id="desktopUnlocked" hidden>
-        <div class="screen-frame" id="screenFrame">
+        <div class="screen-frame" id="screenFrame" tabindex="0" aria-label="Remote desktop preview">
           <div class="screen-empty" id="screenEmpty">Unlock Agent mode to view your desktop.<br><br>Refresh for a snapshot or start Live view.</div>
           <img id="screen" alt="Home PC desktop preview">
           <span class="cursor-marker" id="cursorMarker"></span>
@@ -290,7 +290,7 @@
           <select id="keySelect" aria-label="Keyboard key"><option value="">Select key…</option></select>
           <button class="small-button" id="sendKey" type="button">Send key</button>
         </div>
-        <div class="desktop-hint">Use modifiers for shortcuts the browser normally captures. Ctrl+Alt+Delete is reserved by Windows and cannot be sent.</div>
+        <div class="desktop-hint">In full screen, keyboard, mouse movement, clicks, scrolling, and dragging are sent to the home PC. Press Escape to leave full screen. Ctrl+Alt+Delete is reserved by Windows.</div>
         <form class="key-input" id="typeForm">
           <input id="typeText" maxlength="1000" placeholder="Type on home PC">
           <button class="small-button" type="submit">Type</button>
@@ -329,7 +329,12 @@
       activeApproval: null,
       activePolls: new Set(),
       pointerStart: null,
+      pointerLast: null,
       cursorScreen: null,
+      fullscreenInputQueue: [],
+      fullscreenInputTimer: null,
+      fullscreenInputBusy: false,
+      lastMouseMoveAt: 0,
       screenObjectUrl: null,
       liveView: false,
       liveTimer: null,
@@ -885,6 +890,141 @@
       }
     }
 
+    function isRemoteDesktopFullscreen() {
+      return state.modelsUnlocked
+        && document.fullscreenElement === $("screenFrame");
+    }
+
+    function enqueueFullscreenInput(action, argumentsObject) {
+      const last = state.fullscreenInputQueue[state.fullscreenInputQueue.length - 1];
+      if (action === "move_mouse" && last?.action === "move_mouse") {
+        last.arguments = argumentsObject;
+      } else if (
+        action === "keyboard_type"
+        && last?.action === "keyboard_type"
+        && last.arguments.text.length + argumentsObject.text.length <= 1000
+      ) {
+        last.arguments.text += argumentsObject.text;
+      } else {
+        state.fullscreenInputQueue.push({action, arguments: argumentsObject});
+      }
+      if (!state.fullscreenInputTimer && !state.fullscreenInputBusy) {
+        state.fullscreenInputTimer = setTimeout(flushFullscreenInputs, 25);
+      }
+    }
+
+    async function flushFullscreenInputs() {
+      state.fullscreenInputTimer = null;
+      if (state.fullscreenInputBusy || !state.fullscreenInputQueue.length) return;
+      const events = state.fullscreenInputQueue.splice(0, 32);
+      state.fullscreenInputBusy = true;
+      try {
+        await api("/api/desktop/input", {
+          method: "POST",
+          agent: true,
+          body: JSON.stringify({events})
+        });
+      } catch (error) {
+        toast(error.message);
+      } finally {
+        state.fullscreenInputBusy = false;
+        if (state.fullscreenInputQueue.length && !state.fullscreenInputTimer) {
+          state.fullscreenInputTimer = setTimeout(flushFullscreenInputs, 0);
+        }
+      }
+    }
+
+    function desktopCoordinatesAt(clientX, clientY) {
+      if (!state.cursorScreen) return null;
+      const image = $("screen");
+      const rect = image.getBoundingClientRect();
+      const {width, height} = state.cursorScreen;
+      const scale = Math.min(rect.width / width, rect.height / height);
+      const drawnWidth = width * scale, drawnHeight = height * scale;
+      const offsetX = (rect.width - drawnWidth) / 2, offsetY = (rect.height - drawnHeight) / 2;
+      const previewX = Math.max(0, Math.min(width - 1, Math.round((clientX - rect.left - offsetX) / scale)));
+      const previewY = Math.max(0, Math.min(height - 1, Math.round((clientY - rect.top - offsetY) / scale)));
+      return {
+        previewX,
+        previewY,
+        x: state.cursorScreen.screenLeft
+          + Math.round(previewX * (state.cursorScreen.screenWidth - 1) / Math.max(1, width - 1)),
+        y: state.cursorScreen.screenTop
+          + Math.round(previewY * (state.cursorScreen.screenHeight - 1) / Math.max(1, height - 1))
+      };
+    }
+
+    function finishDesktopPointer(clientX, clientY) {
+      if (!state.pointerStart || !state.cursorScreen) return;
+      const start = desktopCoordinatesAt(state.pointerStart.x, state.pointerStart.y);
+      const end = desktopCoordinatesAt(clientX, clientY);
+      const distance = Math.hypot(clientX - state.pointerStart.x, clientY - state.pointerStart.y);
+      const button = ["left", "middle", "right"][state.pointerStart.button];
+      state.pointerStart = null;
+      state.pointerLast = null;
+      updateCursor(end.previewX, end.previewY, state.cursorScreen.width, state.cursorScreen.height);
+      const send = isRemoteDesktopFullscreen()
+        ? (action, args) => enqueueFullscreenInput(action, args)
+        : (action, args) => desktopAction(action, args);
+      if (distance > 8) {
+        send("mouse_drag", {x: start.x, y: start.y, end_x: end.x, end_y: end.y});
+      } else {
+        send("mouse_click", {x: end.x, y: end.y, button, clicks: 1});
+      }
+    }
+
+    function forwardFullscreenKey(event) {
+      if (!isRemoteDesktopFullscreen()) return;
+      const modifierKey = ["Control", "Alt", "Shift", "Meta"].includes(event.key);
+      event.preventDefault();
+      if (modifierKey || event.isComposing || event.key === "Dead" || event.key === "Unidentified") return;
+
+      const modifiers = [];
+      if (event.ctrlKey) modifiers.push("ctrl");
+      if (event.altKey) modifiers.push("alt");
+      if (event.shiftKey && (event.key.length !== 1 || event.ctrlKey || event.altKey || event.metaKey)) {
+        modifiers.push("shift");
+      }
+      if (event.metaKey) modifiers.push("win");
+      if (event.key.length === 1 && modifiers.length === 0) {
+        enqueueFullscreenInput("keyboard_type", {text: event.key});
+        return;
+      }
+      if (event.key.length === 1 && event.getModifierState("AltGraph")) {
+        enqueueFullscreenInput("keyboard_type", {text: event.key});
+        return;
+      }
+
+      const keys = {
+        " ": "space",
+        ArrowLeft: "left",
+        ArrowRight: "right",
+        ArrowUp: "up",
+        ArrowDown: "down",
+        PageUp: "pageup",
+        PageDown: "pagedown",
+        Escape: "escape",
+        Enter: "enter",
+        Backspace: "backspace",
+        Delete: "delete",
+        Insert: "insert",
+        Home: "home",
+        End: "end"
+      };
+      const key = keys[event.key] || event.key;
+      if ((modifiers.includes("ctrl") && modifiers.includes("alt"))
+        && key.toLowerCase() === "delete") {
+        toast("Ctrl+Alt+Delete is reserved by Windows and cannot be sent.");
+        return;
+      }
+      enqueueFullscreenInput("key_press", {key, modifiers});
+      if (event.key === "Escape") {
+        document.exitFullscreen().catch(error => {
+          toast("Could not leave full screen: " + error.message);
+        });
+      }
+    }
+
     async function captureDesktop() {
       const captureStarted = performance.now();
       if (state.mode !== "agent") {
@@ -1071,6 +1211,9 @@
         state.modelsUnlocked = false;
         $("refreshModels").hidden = true;
         setPublicModelOptions();
+        if (document.fullscreenElement === $("screenFrame")) {
+          document.exitFullscreen();
+        }
       }
       updateLockedFeatures();
     });
@@ -1106,39 +1249,50 @@
     });
     $("fullscreen").addEventListener("click", async () => {
       try {
-        if (!document.fullscreenElement) await $("screenFrame").requestFullscreen();
+        if (!document.fullscreenElement) {
+          await $("screenFrame").requestFullscreen();
+          $("screenFrame").focus({preventScroll: true});
+        }
         else await document.exitFullscreen();
       } catch (error) { toast("Full screen is unavailable: " + error.message); }
     });
     $("screen").addEventListener("pointerdown", event => {
-      if (!$("screen").classList.contains("ready")) return;
-      state.pointerStart = {x: event.clientX, y: event.clientY};
-      $("screen").setPointerCapture(event.pointerId);
+      if (!$("screen").classList.contains("ready") || event.button > 2) return;
+      state.pointerStart = {x: event.clientX, y: event.clientY, button: event.button};
+      state.pointerLast = {x: event.clientX, y: event.clientY};
+      if (isRemoteDesktopFullscreen()) $("screenFrame").focus({preventScroll: true});
     });
-    $("screen").addEventListener("pointerup", event => {
-      if (!state.pointerStart || !state.cursorScreen) return;
-      const image = $("screen");
-      const rect = image.getBoundingClientRect();
-      const {width, height} = state.cursorScreen;
-      const scale = Math.min(rect.width / width, rect.height / height);
-      const drawnWidth = width * scale, drawnHeight = height * scale;
-      const offsetX = (rect.width - drawnWidth) / 2, offsetY = (rect.height - drawnHeight) / 2;
-      const toScreen = (x, y) => ({
-        previewX: Math.max(0, Math.min(width - 1, Math.round((x - rect.left - offsetX) / scale))),
-        previewY: Math.max(0, Math.min(height - 1, Math.round((y - rect.top - offsetY) / scale)))
-      });
-      const toDesktop = point => ({
-        x: state.cursorScreen.screenLeft + Math.round(point.previewX * (state.cursorScreen.screenWidth - 1) / Math.max(1, width - 1)),
-        y: state.cursorScreen.screenTop + Math.round(point.previewY * (state.cursorScreen.screenHeight - 1) / Math.max(1, height - 1))
-      });
-      const start = toDesktop(toScreen(state.pointerStart.x, state.pointerStart.y));
-      const endPreview = toScreen(event.clientX, event.clientY);
-      const end = toDesktop(endPreview);
-      const distance = Math.hypot(event.clientX - state.pointerStart.x, event.clientY - state.pointerStart.y);
-      state.pointerStart = null;
-      updateCursor(endPreview.previewX, endPreview.previewY, width, height);
-      if (distance > 8) desktopAction("mouse_drag", {x: start.x, y: start.y, end_x: end.x, end_y: end.y});
-      else desktopAction("mouse_click", {x: end.x, y: end.y, button: "left", clicks: 1});
+    document.addEventListener("pointermove", event => {
+      if (!state.cursorScreen) return;
+      if (state.pointerStart) state.pointerLast = {x: event.clientX, y: event.clientY};
+      const point = desktopCoordinatesAt(event.clientX, event.clientY);
+      if (!point) return;
+      updateCursor(point.previewX, point.previewY, state.cursorScreen.width, state.cursorScreen.height);
+      if (!isRemoteDesktopFullscreen() || state.pointerStart) return;
+      const now = performance.now();
+      if (now - state.lastMouseMoveAt < 60) return;
+      state.lastMouseMoveAt = now;
+      enqueueFullscreenInput("move_mouse", {x: point.x, y: point.y});
+    });
+    document.addEventListener("pointerup", event => {
+      finishDesktopPointer(event.clientX, event.clientY);
+    });
+    document.addEventListener("pointercancel", event => {
+      const last = state.pointerLast;
+      if (state.pointerStart && last) finishDesktopPointer(last.x, last.y);
+    });
+    $("screenFrame").addEventListener("wheel", event => {
+      if (!isRemoteDesktopFullscreen()) return;
+      event.preventDefault();
+      const point = desktopCoordinatesAt(event.clientX, event.clientY);
+      if (!point) return;
+      const multiplier = event.deltaMode === 1 ? 40 : event.deltaMode === 2 ? 600 : 1;
+      const delta = Math.max(-1200, Math.min(1200, Math.round(-event.deltaY * multiplier)));
+      if (delta) enqueueFullscreenInput("mouse_scroll", {x: point.x, y: point.y, delta});
+    }, {passive: false});
+    document.addEventListener("keydown", forwardFullscreenKey, true);
+    $("screenFrame").addEventListener("contextmenu", event => {
+      if (isRemoteDesktopFullscreen()) event.preventDefault();
     });
     $("typeForm").addEventListener("submit", event => {
       event.preventDefault();
