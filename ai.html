@@ -264,7 +264,8 @@
         <input id="liveFps" type="range" min="1" max="30" step="1" value="2">
         <output id="liveFpsValue" for="liveFps">2 FPS</output>
       </label>
-      <div class="desktop-hint">Choose 1–30 frames per second. Higher rates use more PC and network resources. Preview cursor offset and desktop scaling are preserved.</div>
+      <div class="desktop-hint">Choose 1–30 FPS. At 12+ FPS, resolution and JPEG quality adapt downward to keep the stream responsive.</div>
+      <div class="desktop-hint" id="liveFpsStatus" role="status">Actual rate appears while Live view is running.</div>
       <div class="desktop-control">
         <button data-key="enter">Enter</button>
         <button data-key="tab">Tab</button>
@@ -319,9 +320,12 @@
       activePolls: new Set(),
       pointerStart: null,
       cursorScreen: null,
+      screenObjectUrl: null,
       liveView: false,
       liveTimer: null,
       liveFps: 2,
+      lastFrameAt: null,
+      frameIntervals: [],
       context: 4096,
       temperature: 0.6
     };
@@ -419,6 +423,28 @@
       }
       return fetch(API_BASE + path, Object.assign({}, options, {headers}))
         .then(async (response) => {
+          const contentType = response.headers.get("Content-Type") || "";
+          if (response.ok && contentType.startsWith("image/jpeg")) {
+            const readNumber = name => {
+              const value = response.headers.get(name);
+              const number = Number(value);
+              if (value === null || !Number.isFinite(number)) {
+                throw new Error("The home PC returned invalid desktop preview metadata.");
+              }
+              return number;
+            };
+            return {
+              blob: await response.blob(),
+              width: readNumber("X-Preview-Width"),
+              height: readNumber("X-Preview-Height"),
+              screen_left: readNumber("X-Screen-Left"),
+              screen_top: readNumber("X-Screen-Top"),
+              screen_width: readNumber("X-Screen-Width"),
+              screen_height: readNumber("X-Screen-Height"),
+              cursor_x: readNumber("X-Cursor-X"),
+              cursor_y: readNumber("X-Cursor-Y")
+            };
+          }
           const result = await response.json().catch(() => ({}));
           if (response.status === 403 && result.error === "Refresh the page to start a new session.") {
             sessionStorage.removeItem("localagent-session");
@@ -848,10 +874,13 @@
         return;
       }
       try {
-        const capture = await api("/api/desktop/capture?fps=" + encodeURIComponent(state.liveFps), {
-          method: "GET",
-          agent: true
-        });
+        const capture = await api(
+          "/api/desktop/capture?fps=" + encodeURIComponent(state.liveFps) + "&format=jpeg",
+          {
+            method: "GET",
+            agent: true
+          }
+        );
         showScreen(capture);
       } catch (error) {
         if (state.liveView) stopLiveView();
@@ -868,7 +897,10 @@
       state.liveView = false;
       if (state.liveTimer) clearTimeout(state.liveTimer);
       state.liveTimer = null;
+      state.lastFrameAt = null;
+      state.frameIntervals = [];
       $("liveView").textContent = "Live view";
+      $("liveFpsStatus").textContent = "Live view stopped.";
     }
 
     function toggleLiveView() {
@@ -890,13 +922,52 @@
         return;
       }
       state.liveView = true;
+      state.lastFrameAt = null;
+      state.frameIntervals = [];
+      $("liveFpsStatus").textContent = "Waiting for first frame…";
       $("liveView").textContent = "Stop live";
       captureDesktop();
     }
 
+    function recordLiveFrame() {
+      if (!state.liveView) return;
+      const now = performance.now();
+      if (state.lastFrameAt !== null) {
+        state.frameIntervals.push(now - state.lastFrameAt);
+        if (state.frameIntervals.length > 10) state.frameIntervals.shift();
+        const averageInterval = state.frameIntervals.reduce((sum, interval) => sum + interval, 0)
+          / state.frameIntervals.length;
+        $("liveFpsStatus").textContent = "Actual: "
+          + (1000 / averageInterval).toFixed(1) + " FPS · "
+          + state.liveFps + " FPS target";
+      }
+      state.lastFrameAt = now;
+    }
+
     function showScreen(capture) {
-      $("screen").src = "data:image/jpeg;base64," + capture.image_base64;
-      $("screen").classList.add("ready");
+      const image = $("screen");
+      if (capture.blob) {
+        const previousUrl = state.screenObjectUrl;
+        const currentUrl = URL.createObjectURL(capture.blob);
+        state.screenObjectUrl = currentUrl;
+        image.src = currentUrl;
+        image.decode().then(() => {
+          if (previousUrl) URL.revokeObjectURL(previousUrl);
+          recordLiveFrame();
+        }).catch(() => {
+          if (previousUrl) URL.revokeObjectURL(previousUrl);
+          if (state.screenObjectUrl === currentUrl) {
+            URL.revokeObjectURL(currentUrl);
+            state.screenObjectUrl = null;
+            toast("Could not decode the desktop preview frame.");
+          }
+        });
+      } else {
+        if (state.screenObjectUrl) URL.revokeObjectURL(state.screenObjectUrl);
+        state.screenObjectUrl = null;
+        image.src = "data:image/jpeg;base64," + capture.image_base64;
+      }
+      image.classList.add("ready");
       $("screenEmpty").style.display = "none";
       state.cursorScreen = {
         width: capture.width,
