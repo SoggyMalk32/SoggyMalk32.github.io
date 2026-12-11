@@ -325,7 +325,7 @@
                             <div class="history-header">
                               <h2 id="historyTitle">Chat history</h2>
                               <div class="header-actions">
-                                <button class="small-button" id="viewAllHistory" type="button">View all users</button>
+                                <button class="small-button" id="viewAllHistory" type="button" hidden>View all users</button>
                                 <button class="small-button" id="closeHistory" type="button">Close</button>
                               </div>
                             </div>
@@ -994,6 +994,7 @@
 
                             async function loadHistory() {
                               state.agentCode = $("agentCode").value;
+                              $("viewAllHistory").hidden = !state.agentCode.trim();
                               const result = await api("/api/conversations", {
                                 agent: state.historyAll
                               });
@@ -1459,6 +1460,17 @@
                             });
                             $("agentCode").addEventListener("input", () => {
                               state.agentCode = $("agentCode").value;
+                              $("viewAllHistory").hidden = !state.agentCode.trim();
+                              if (state.historyAll || state.readOnlyConversation) {
+                                state.historyAll = false;
+                                $("historyDialog").close();
+                                $("historyList").replaceChildren();
+                                if (state.readOnlyConversation) {
+                                  setConversationId("");
+                                  state.readOnlyConversation = false;
+                                  $("chat").innerHTML = '<div class="welcome" id="welcome"><h1>What can I help with?</h1><p>Your AI runs on your home PC. Ask a regular question, or unlock Agent mode for desktop tools.</p></div>';
+                                }
+                              }
                               if (state.modelsUnlocked) {
                                 state.modelsUnlocked = false;
                                 $("refreshModels").hidden = true;
