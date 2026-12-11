@@ -1,1494 +1,1706 @@
-<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#212121">
-  <title>LocalAgent</title>
-  <style>
-    :root {
-      color-scheme: dark;
-      --bg: #212121;
-      --sidebar: #171717;
-      --surface: #2f2f2f;
-      --surface-hover: #3a3a3a;
-      --line: #444;
-      --text: #ececec;
-      --muted: #a7a7a7;
-      --accent: #10a37f;
-      --danger: #f87171;
-      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-    }
+                        <!doctype html>
+                        <html lang="en">
+                        <head>
+                          <meta charset="utf-8">
+                          <meta name="viewport" content="width=device-width, initial-scale=1">
+                          <meta name="theme-color" content="#212121">
+                          <title>LocalAgent</title>
+                          <style>
+                            :root {
+                              color-scheme: dark;
+                              --bg: #212121;
+                              --sidebar: #171717;
+                              --surface: #2f2f2f;
+                              --surface-hover: #3a3a3a;
+                              --line: #444;
+                              --text: #ececec;
+                              --muted: #a7a7a7;
+                              --accent: #10a37f;
+                              --danger: #f87171;
+                              font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+                            }
 
-    * { box-sizing: border-box; }
-    body { margin: 0; background: var(--bg); color: var(--text); min-height: 100vh; }
-    button, input, textarea, select { font: inherit; }
-    button { color: inherit; cursor: pointer; }
-    .app { display: flex; min-height: 100vh; }
-    .sidebar {
-      width: 252px; flex: 0 0 252px; padding: 18px 12px;
-      background: var(--sidebar); display: flex; flex-direction: column; gap: 12px;
-    }
-    .brand { display: flex; align-items: center; gap: 10px; padding: 4px 10px 18px; font-size: 17px; font-weight: 650; }
-    .brand-mark { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 9px; color: #04291f; background: #10a37f; font-size: 17px; }
-    .nav-button, .side-button {
-      background: transparent; border: 0; border-radius: 9px; padding: 11px 12px; text-align: left;
-      color: var(--text); width: 100%;
-    }
-    .nav-button:hover, .side-button:hover { background: #292929; }
-    .sidebar-footer { margin-top: auto; color: var(--muted); font-size: 12px; line-height: 1.5; padding: 8px 10px; }
-    .main { min-width: 0; flex: 1; display: flex; flex-direction: column; position: relative; }
-    .topbar { height: 58px; display: flex; align-items: center; justify-content: space-between; padding: 0 20px; border-bottom: 1px solid rgba(255,255,255,.04); }
-    .model-label { font-weight: 600; font-size: 15px; }
-    .model-label small { color: var(--muted); font-weight: 400; }
-    .connection { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12px; }
-    .dot { width: 8px; height: 8px; border-radius: 50%; background: #888; }
-    .dot.online { background: var(--accent); }
-    .content { width: min(100%, 900px); margin: 0 auto; padding: 24px 24px 8px; flex: 1; display: flex; flex-direction: column; }
-    .chat { flex: 1; display: flex; flex-direction: column; gap: 22px; padding: 12px 0 24px; }
-    .welcome { margin: auto auto 30px; text-align: center; max-width: 640px; padding: 24px; }
-    .welcome h1 { margin: 0 0 10px; font-size: clamp(26px, 4vw, 34px); letter-spacing: -.04em; font-weight: 600; }
-    .welcome p { color: var(--muted); line-height: 1.6; margin: 0; }
-    .message { width: 100%; line-height: 1.65; overflow-wrap: anywhere; }
-    .message.user { margin-left: auto; width: fit-content; max-width: min(78%, 680px); background: #303030; border-radius: 22px; padding: 11px 17px; white-space: pre-wrap; }
-    .message.assistant { padding: 2px 6px; }
-    .message.error { color: #ff9a9a; border-left: 2px solid var(--danger); padding-left: 12px; }
-    .markdown-body > :first-child { margin-top: 0; }
-    .markdown-body > :last-child { margin-bottom: 0; }
-    .markdown-body h1, .markdown-body h2, .markdown-body h3,
-    .markdown-body h4, .markdown-body h5, .markdown-body h6 { line-height: 1.3; margin: 1.25em 0 .55em; }
-    .markdown-body h1 { font-size: 1.65em; }
-    .markdown-body h2 { font-size: 1.4em; }
-    .markdown-body h3 { font-size: 1.2em; }
-    .markdown-body p { margin: .7em 0; white-space: pre-wrap; }
-    .markdown-body ul, .markdown-body ol { padding-left: 1.6em; margin: .65em 0; }
-    .markdown-body li + li { margin-top: .25em; }
-    .markdown-body blockquote { margin: .8em 0; padding: .2em 1em; border-left: 3px solid #666; color: var(--muted); }
-    .markdown-body hr { border: 0; border-top: 1px solid var(--line); margin: 1.2em 0; }
-    .markdown-body a { color: #8ab4f8; text-decoration: underline; text-underline-offset: 2px; }
-    .markdown-body a:hover { color: #b7d2ff; }
-    .markdown-body code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: .9em; }
-    .markdown-body p code, .markdown-body li code, .markdown-body blockquote code {
-      padding: .15em .38em; border: 1px solid #444; border-radius: 5px; background: #282828;
-    }
-    .code-block { margin: .9em 0; overflow: hidden; border: 1px solid #414141; border-radius: 10px; background: #171717; }
-    .code-toolbar { min-height: 38px; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 5px 9px 5px 13px; border-bottom: 1px solid #383838; color: var(--muted); font-size: 11px; }
-    .copy-code { border: 1px solid #494949; border-radius: 6px; padding: 5px 8px; background: #252525; color: var(--text); font-size: 11px; }
-    .copy-code:hover { background: var(--surface-hover); }
-    .code-block pre { margin: 0; padding: 13px 15px; overflow-x: auto; white-space: pre; tab-size: 2; }
-    .code-block code { font-size: 12px; line-height: 1.55; }
-    .markdown-table-wrap { max-width: 100%; margin: .9em 0; overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; }
-    .markdown-table { width: 100%; border-collapse: collapse; font-size: .92em; }
-    .markdown-table th, .markdown-table td { min-width: 90px; padding: 8px 11px; border-bottom: 1px solid var(--line); text-align: left; }
-    .markdown-table th { background: #292929; font-weight: 650; }
-    .markdown-table tr:last-child td { border-bottom: 0; }
-    .markdown-image { display: block; max-width: min(100%, 720px); max-height: 520px; margin: .8em 0; border: 1px solid var(--line); border-radius: 9px; object-fit: contain; }
-    .message .meta { display: block; color: var(--muted); font-size: 11px; margin-bottom: 6px; }
-    .composer-wrap { position: sticky; bottom: 0; padding: 12px 0 max(12px, env(safe-area-inset-bottom)); background: linear-gradient(180deg, transparent, var(--bg) 16%); }
-    .mode-row { display: flex; align-items: center; gap: 8px; padding: 0 4px 8px; }
-    .mode {
-      border: 1px solid var(--line); background: transparent; color: var(--muted); border-radius: 999px;
-      padding: 6px 12px; font-size: 12px;
-    }
-    .mode.active { background: #303030; border-color: #555; color: var(--text); }
-    .agent-code { min-width: 0; flex: 1; display: none; gap: 6px; }
-    .agent-code.visible { display: flex; }
-    .agent-code input { min-width: 0; flex: 1; background: #292929; border: 1px solid var(--line); color: var(--text); border-radius: 8px; padding: 8px 10px; outline: none; }
-    .model-picker { display: flex; align-items: center; gap: 8px; padding: 0 4px 8px; }
-    .model-picker label { color: var(--muted); font-size: 12px; }
-    .model-picker select, .key-send-row select { min-width: 0; flex: 1; background: #292929; border: 1px solid var(--line); color: var(--text); border-radius: 8px; padding: 7px 9px; }
-    .chat-settings { margin: 0 4px 10px; padding: 9px 11px; border: 1px solid var(--line); border-radius: 9px; background: #262626; }
-    .chat-settings[hidden], .desktop-actions[hidden], .desktop-locked[hidden], .desktop-unlocked[hidden] { display: none; }
-    .chat-settings summary { color: var(--muted); font-size: 12px; cursor: pointer; }
-    .chat-settings-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding-top: 11px; }
-    .chat-setting { display: grid; gap: 6px; color: var(--muted); font-size: 11px; }
-    .chat-setting select { width: 100%; background: #292929; border: 1px solid var(--line); color: var(--text); border-radius: 7px; padding: 7px; }
-    .chat-setting input { width: 100%; accent-color: var(--accent); }
-    .chat-setting output { color: var(--text); font-variant-numeric: tabular-nums; }
-    .composer { background: #2f2f2f; border: 1px solid #444; border-radius: 24px; padding: 11px 12px 10px 16px; box-shadow: 0 8px 30px rgba(0,0,0,.12); }
-    .composer:focus-within { border-color: #626262; }
-    textarea { display: block; resize: none; width: 100%; min-height: 34px; max-height: 180px; border: 0; outline: 0; background: transparent; color: var(--text); line-height: 1.5; padding: 3px 2px; }
-    .compose-bottom { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
-    .hint { color: var(--muted); font-size: 11px; }
-    .send {
-      width: 36px; height: 36px; border: 0; border-radius: 50%; background: var(--text); color: #202020;
-      font-size: 19px; line-height: 1;
-    }
-    .send:disabled { opacity: .45; cursor: default; }
-    .queue-note { min-height: 18px; text-align: center; color: var(--muted); font-size: 12px; padding-top: 8px; }
-    .desktop {
-      width: 360px; flex: 0 0 360px; padding: 16px; background: var(--sidebar); border-left: 1px solid rgba(255,255,255,.05);
-      display: flex; flex-direction: column; gap: 12px;
-    }
-    .desktop-locked { display: grid; gap: 10px; padding: 14px; border: 1px solid var(--line); border-radius: 10px; background: #222; }
-    .desktop-locked p { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.5; }
-    .desktop-unlocked { display: flex; flex-direction: column; gap: 12px; }
-    .desktop-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-    .desktop-head h2 { font-size: 14px; margin: 0; font-weight: 600; }
-    .desktop-actions { display: flex; gap: 6px; }
-    .small-button { background: #292929; border: 1px solid #404040; border-radius: 8px; padding: 7px 9px; font-size: 12px; }
-    .small-button:hover { background: var(--surface-hover); }
-    .screen-frame { flex: 0 0 auto; min-height: 190px; aspect-ratio: 16 / 10; background: #0c0c0c; border: 1px solid #3c3c3c; border-radius: 10px; overflow: hidden; position: relative; display: grid; place-items: center; }
-    .screen-frame img { display: none; width: 100%; height: 100%; object-fit: contain; image-rendering: auto; touch-action: none; }
-    .screen-frame img.ready { display: block; }
-    .screen-empty { color: var(--muted); text-align: center; font-size: 12px; padding: 20px; line-height: 1.5; }
-    .screen-frame.fullscreen { width: 100vw; height: 100vh; max-height: none; aspect-ratio: auto; border: 0; border-radius: 0; }
-    .screen-frame:fullscreen { width: 100vw; height: 100vh; border: 0; border-radius: 0; }
-    .cursor-marker { display: none; width: 14px; height: 14px; position: absolute; z-index: 2; border: 2px solid white; background: rgba(16,163,127,.55); border-radius: 50%; transform: translate(-50%,-50%); pointer-events: none; box-shadow: 0 0 0 2px rgba(0,0,0,.5); }
-    .desktop-hint { color: var(--muted); font-size: 11px; line-height: 1.5; }
-    .fps-control { display: grid; grid-template-columns: auto minmax(70px, 1fr) auto; align-items: center; gap: 9px; color: var(--muted); font-size: 11px; }
-    .fps-control input { width: 100%; accent-color: var(--accent); }
-    .fps-control output { min-width: 42px; color: var(--text); text-align: right; font-variant-numeric: tabular-nums; }
-    .preview-size-control { display: flex; align-items: center; gap: 9px; color: var(--muted); font-size: 11px; }
-    .preview-size-control select { background: #292929; border: 1px solid var(--line); color: var(--text); border-radius: 7px; padding: 6px 8px; }
-    .desktop-control { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; }
-    .desktop-control button { border: 1px solid #404040; background: #292929; border-radius: 8px; padding: 8px 5px; font-size: 12px; }
-    .desktop-control button:hover { background: var(--surface-hover); }
-    .key-modifiers { display: flex; flex-wrap: wrap; gap: 6px; }
-    .key-modifiers button { border: 1px solid #404040; background: #292929; border-radius: 7px; padding: 6px 9px; font-size: 11px; }
-    .key-modifiers button.active { border-color: var(--accent); background: #153a32; color: #d9fff3; }
-    .key-send-row { display: flex; gap: 6px; }
-    .key-input { display: flex; gap: 6px; }
-    .key-input input { min-width: 0; flex: 1; border: 1px solid #404040; background: #242424; color: var(--text); border-radius: 8px; padding: 8px; }
-    .approval-backdrop { display: none; position: fixed; inset: 0; z-index: 10; background: rgba(0,0,0,.7); place-items: center; padding: 18px; }
-    .approval-backdrop.visible { display: grid; }
-    .approval { max-width: 520px; width: 100%; background: #252525; border: 1px solid #555; border-radius: 14px; padding: 20px; box-shadow: 0 20px 70px rgba(0,0,0,.5); }
-    .approval h2 { margin: 0 0 8px; font-size: 18px; }
-    .approval p { color: var(--muted); font-size: 13px; }
-    .approval pre { max-height: 240px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; background: #191919; padding: 12px; border-radius: 8px; font-size: 12px; }
-    .approval-buttons { display: flex; justify-content: flex-end; gap: 8px; }
-    .approval-buttons button { padding: 8px 14px; border-radius: 8px; border: 1px solid var(--line); background: transparent; }
-    .approval-buttons .allow { background: var(--accent); color: #05251c; border: 0; font-weight: 600; }
-    .toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); z-index: 20; max-width: calc(100% - 24px); background: #3b3b3b; color: white; border: 1px solid #555; border-radius: 10px; padding: 10px 14px; font-size: 13px; display: none; }
-    .toast.visible { display: block; }
-    @media (max-width: 980px) {
-      .sidebar { display: none; }
-      .desktop { width: 300px; flex-basis: 300px; }
-      .content { padding-inline: 18px; }
-    }
-    @media (max-width: 720px) {
-      .app { display: block; }
-      .topbar { height: 52px; padding: 0 14px; }
-      .content { min-height: calc(100vh - 52px); padding: 8px 14px 0; }
-      .chat { gap: 18px; }
-      .message.user { max-width: 90%; }
-      .desktop { width: 100%; border-left: 0; border-top: 1px solid rgba(255,255,255,.08); padding: 14px; }
-      .screen-frame { min-height: 180px; max-height: 45vh; }
-      .composer-wrap { padding-bottom: max(10px, env(safe-area-inset-bottom)); }
-      .hint { font-size: 10px; }
-    }
-  </style>
-</head>
-<body>
-  <div class="app">
-    <aside class="sidebar">
-      <div class="brand"><span class="brand-mark">✳</span> LocalAgent</div>
-      <button class="nav-button" id="newChat">＋ &nbsp; New chat</button>
-      <div class="sidebar-footer">
-        Private home-PC assistant<br>
-        <span id="sideStatus">Connecting…</span><br><br>
-        Regular chat is open. Agent tools and desktop control require your code.
-      </div>
-    </aside>
+                            * { box-sizing: border-box; }
+                            body { margin: 0; background: var(--bg); color: var(--text); min-height: 100vh; }
+                            button, input, textarea, select { font: inherit; }
+                            button { color: inherit; cursor: pointer; }
+                            .app { display: flex; min-height: 100vh; }
+                            .sidebar {
+                              width: 252px; flex: 0 0 252px; padding: 18px 12px;
+                              background: var(--sidebar); display: flex; flex-direction: column; gap: 12px;
+                            }
+                            .brand { display: flex; align-items: center; gap: 10px; padding: 4px 10px 18px; font-size: 17px; font-weight: 650; }
+                            .brand-mark { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 9px; color: #04291f; background: #10a37f; font-size: 17px; }
+                            .nav-button, .side-button {
+                              background: transparent; border: 0; border-radius: 9px; padding: 11px 12px; text-align: left;
+                              color: var(--text); width: 100%;
+                            }
+                            .nav-button:hover, .side-button:hover { background: #292929; }
+                            .history-dialog { width: min(680px, calc(100vw - 28px)); max-height: min(80vh, 760px); padding: 0; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); color: var(--text); }
+                            .history-dialog::backdrop { background: rgba(0,0,0,.68); }
+                            .history-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 15px 18px; border-bottom: 1px solid var(--line); }
+                            .header-actions { display: flex; gap: 8px; }
+                            .history-header h2 { margin: 0; font-size: 15px; }
+                            .history-list { display: grid; gap: 8px; max-height: calc(80vh - 70px); overflow: auto; padding: 12px; }
+                            .history-item { width: 100%; padding: 11px 12px; border: 1px solid var(--line); border-radius: 9px; background: #262626; color: var(--text); text-align: left; }
+                            .history-item:hover { background: var(--surface-hover); }
+                            .history-item strong, .history-item span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+                            .history-item span { margin-top: 4px; color: var(--muted); font-size: 11px; }
+                            .history-empty { padding: 20px; color: var(--muted); text-align: center; }
+                            .sidebar-footer { margin-top: auto; color: var(--muted); font-size: 12px; line-height: 1.5; padding: 8px 10px; }
+                            .main { min-width: 0; flex: 1; display: flex; flex-direction: column; position: relative; }
+                            .topbar { height: 58px; display: flex; align-items: center; justify-content: space-between; padding: 0 20px; border-bottom: 1px solid rgba(255,255,255,.04); }
+                            .model-label { font-weight: 600; font-size: 15px; }
+                            .model-label small { color: var(--muted); font-weight: 400; }
+                            .connection { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12px; }
+                            .dot { width: 8px; height: 8px; border-radius: 50%; background: #888; }
+                            .dot.online { background: var(--accent); }
+                            .content { width: min(100%, 900px); margin: 0 auto; padding: 24px 24px 8px; flex: 1; display: flex; flex-direction: column; }
+                            .chat { flex: 1; display: flex; flex-direction: column; gap: 22px; padding: 12px 0 24px; }
+                            .welcome { margin: auto auto 30px; text-align: center; max-width: 640px; padding: 24px; }
+                            .welcome h1 { margin: 0 0 10px; font-size: clamp(26px, 4vw, 34px); letter-spacing: -.04em; font-weight: 600; }
+                            .welcome p { color: var(--muted); line-height: 1.6; margin: 0; }
+                            .message { width: 100%; line-height: 1.65; overflow-wrap: anywhere; }
+                            .message.user { margin-left: auto; width: fit-content; max-width: min(78%, 680px); background: #303030; border-radius: 22px; padding: 11px 17px; white-space: pre-wrap; }
+                            .message.assistant { padding: 2px 6px; }
+                            .message.error { color: #ff9a9a; border-left: 2px solid var(--danger); padding-left: 12px; }
+                            .markdown-body > :first-child { margin-top: 0; }
+                            .markdown-body > :last-child { margin-bottom: 0; }
+                            .markdown-body h1, .markdown-body h2, .markdown-body h3,
+                            .markdown-body h4, .markdown-body h5, .markdown-body h6 { line-height: 1.3; margin: 1.25em 0 .55em; }
+                            .markdown-body h1 { font-size: 1.65em; }
+                            .markdown-body h2 { font-size: 1.4em; }
+                            .markdown-body h3 { font-size: 1.2em; }
+                            .markdown-body p { margin: .7em 0; white-space: pre-wrap; }
+                            .markdown-body ul, .markdown-body ol { padding-left: 1.6em; margin: .65em 0; }
+                            .markdown-body li + li { margin-top: .25em; }
+                            .markdown-body blockquote { margin: .8em 0; padding: .2em 1em; border-left: 3px solid #666; color: var(--muted); }
+                            .markdown-body hr { border: 0; border-top: 1px solid var(--line); margin: 1.2em 0; }
+                            .markdown-body a { color: #8ab4f8; text-decoration: underline; text-underline-offset: 2px; }
+                            .markdown-body a:hover { color: #b7d2ff; }
+                            .markdown-body code { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: .9em; }
+                            .markdown-body p code, .markdown-body li code, .markdown-body blockquote code {
+                              padding: .15em .38em; border: 1px solid #444; border-radius: 5px; background: #282828;
+                            }
+                            .code-block { margin: .9em 0; overflow: hidden; border: 1px solid #414141; border-radius: 10px; background: #171717; }
+                            .code-toolbar { min-height: 38px; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 5px 9px 5px 13px; border-bottom: 1px solid #383838; color: var(--muted); font-size: 11px; }
+                            .copy-code { border: 1px solid #494949; border-radius: 6px; padding: 5px 8px; background: #252525; color: var(--text); font-size: 11px; }
+                            .copy-code:hover { background: var(--surface-hover); }
+                            .code-block pre { margin: 0; padding: 13px 15px; overflow-x: auto; white-space: pre; tab-size: 2; }
+                            .code-block code { font-size: 12px; line-height: 1.55; }
+                            .markdown-table-wrap { max-width: 100%; margin: .9em 0; overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; }
+                            .markdown-table { width: 100%; border-collapse: collapse; font-size: .92em; }
+                            .markdown-table th, .markdown-table td { min-width: 90px; padding: 8px 11px; border-bottom: 1px solid var(--line); text-align: left; }
+                            .markdown-table th { background: #292929; font-weight: 650; }
+                            .markdown-table tr:last-child td { border-bottom: 0; }
+                            .markdown-image { display: block; max-width: min(100%, 720px); max-height: 520px; margin: .8em 0; border: 1px solid var(--line); border-radius: 9px; object-fit: contain; }
+                            .message .meta { display: block; color: var(--muted); font-size: 11px; margin-bottom: 6px; }
+                            .composer-wrap { position: sticky; bottom: 0; padding: 12px 0 max(12px, env(safe-area-inset-bottom)); background: linear-gradient(180deg, transparent, var(--bg) 16%); }
+                            .mode-row { display: flex; align-items: center; gap: 8px; padding: 0 4px 8px; }
+                            .mode {
+                              border: 1px solid var(--line); background: transparent; color: var(--muted); border-radius: 999px;
+                              padding: 6px 12px; font-size: 12px;
+                            }
+                            .mode.active { background: #303030; border-color: #555; color: var(--text); }
+                            .agent-code { min-width: 0; flex: 1; display: none; gap: 6px; }
+                            .agent-code.visible { display: flex; }
+                            .agent-code input { min-width: 0; flex: 1; background: #292929; border: 1px solid var(--line); color: var(--text); border-radius: 8px; padding: 8px 10px; outline: none; }
+                            .model-picker { display: flex; align-items: center; gap: 8px; padding: 0 4px 8px; }
+                            .model-picker label { color: var(--muted); font-size: 12px; }
+                            .model-picker select, .key-send-row select { min-width: 0; flex: 1; background: #292929; border: 1px solid var(--line); color: var(--text); border-radius: 8px; padding: 7px 9px; }
+                            .chat-settings { margin: 0 4px 10px; padding: 9px 11px; border: 1px solid var(--line); border-radius: 9px; background: #262626; }
+                            .chat-settings[hidden], .desktop-actions[hidden], .desktop-locked[hidden], .desktop-unlocked[hidden] { display: none; }
+                            .chat-settings summary { color: var(--muted); font-size: 12px; cursor: pointer; }
+                            .chat-settings-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; padding-top: 11px; }
+                            .chat-setting { display: grid; gap: 6px; color: var(--muted); font-size: 11px; }
+                            .chat-setting select { width: 100%; background: #292929; border: 1px solid var(--line); color: var(--text); border-radius: 7px; padding: 7px; }
+                            .chat-setting input { width: 100%; accent-color: var(--accent); }
+                            .chat-setting output { color: var(--text); font-variant-numeric: tabular-nums; }
+                            .composer { background: #2f2f2f; border: 1px solid #444; border-radius: 24px; padding: 11px 12px 10px 16px; box-shadow: 0 8px 30px rgba(0,0,0,.12); }
+                            .composer:focus-within { border-color: #626262; }
+                            textarea { display: block; resize: none; width: 100%; min-height: 34px; max-height: 180px; border: 0; outline: 0; background: transparent; color: var(--text); line-height: 1.5; padding: 3px 2px; }
+                            .compose-bottom { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+                            .hint { color: var(--muted); font-size: 11px; }
+                            .send {
+                              width: 36px; height: 36px; border: 0; border-radius: 50%; background: var(--text); color: #202020;
+                              font-size: 19px; line-height: 1;
+                            }
+                            .send:disabled { opacity: .45; cursor: default; }
+                            .queue-note { min-height: 18px; text-align: center; color: var(--muted); font-size: 12px; padding-top: 8px; }
+                            .desktop {
+                              width: 360px; flex: 0 0 360px; padding: 16px; background: var(--sidebar); border-left: 1px solid rgba(255,255,255,.05);
+                              display: flex; flex-direction: column; gap: 12px;
+                            }
+                            .desktop-locked { display: grid; gap: 10px; padding: 14px; border: 1px solid var(--line); border-radius: 10px; background: #222; }
+                            .desktop-locked p { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.5; }
+                            .desktop-unlocked { display: flex; flex-direction: column; gap: 12px; }
+                            .desktop-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+                            .desktop-head h2 { font-size: 14px; margin: 0; font-weight: 600; }
+                            .desktop-actions { display: flex; gap: 6px; }
+                            .small-button { background: #292929; border: 1px solid #404040; border-radius: 8px; padding: 7px 9px; font-size: 12px; }
+                            .small-button:hover { background: var(--surface-hover); }
+                            .screen-frame { flex: 0 0 auto; min-height: 190px; aspect-ratio: 16 / 10; background: #0c0c0c; border: 1px solid #3c3c3c; border-radius: 10px; overflow: hidden; position: relative; display: grid; place-items: center; }
+                            .screen-frame img { display: none; width: 100%; height: 100%; object-fit: contain; image-rendering: auto; touch-action: none; }
+                            .screen-frame img.ready { display: block; }
+                            .screen-empty { color: var(--muted); text-align: center; font-size: 12px; padding: 20px; line-height: 1.5; }
+                            .screen-frame.fullscreen { width: 100vw; height: 100vh; max-height: none; aspect-ratio: auto; border: 0; border-radius: 0; }
+                            .screen-frame:fullscreen { width: 100vw; height: 100vh; border: 0; border-radius: 0; }
+                            .cursor-marker { display: none; width: 14px; height: 14px; position: absolute; z-index: 2; border: 2px solid white; background: rgba(16,163,127,.55); border-radius: 50%; transform: translate(-50%,-50%); pointer-events: none; box-shadow: 0 0 0 2px rgba(0,0,0,.5); }
+                            .desktop-hint { color: var(--muted); font-size: 11px; line-height: 1.5; }
+                            .fps-control { display: grid; grid-template-columns: auto minmax(70px, 1fr) auto; align-items: center; gap: 9px; color: var(--muted); font-size: 11px; }
+                            .fps-control input { width: 100%; accent-color: var(--accent); }
+                            .fps-control output { min-width: 42px; color: var(--text); text-align: right; font-variant-numeric: tabular-nums; }
+                            .preview-size-control { display: flex; align-items: center; gap: 9px; color: var(--muted); font-size: 11px; }
+                            .preview-size-control select { background: #292929; border: 1px solid var(--line); color: var(--text); border-radius: 7px; padding: 6px 8px; }
+                            .desktop-control { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; }
+                            .desktop-control button { border: 1px solid #404040; background: #292929; border-radius: 8px; padding: 8px 5px; font-size: 12px; }
+                            .desktop-control button:hover { background: var(--surface-hover); }
+                            .key-modifiers { display: flex; flex-wrap: wrap; gap: 6px; }
+                            .key-modifiers button { border: 1px solid #404040; background: #292929; border-radius: 7px; padding: 6px 9px; font-size: 11px; }
+                            .key-modifiers button.active { border-color: var(--accent); background: #153a32; color: #d9fff3; }
+                            .key-send-row { display: flex; gap: 6px; }
+                            .key-input { display: flex; gap: 6px; }
+                            .key-input input { min-width: 0; flex: 1; border: 1px solid #404040; background: #242424; color: var(--text); border-radius: 8px; padding: 8px; }
+                            .approval-backdrop { display: none; position: fixed; inset: 0; z-index: 10; background: rgba(0,0,0,.7); place-items: center; padding: 18px; }
+                            .approval-backdrop.visible { display: grid; }
+                            .approval { max-width: 520px; width: 100%; background: #252525; border: 1px solid #555; border-radius: 14px; padding: 20px; box-shadow: 0 20px 70px rgba(0,0,0,.5); }
+                            .approval h2 { margin: 0 0 8px; font-size: 18px; }
+                            .approval p { color: var(--muted); font-size: 13px; }
+                            .approval pre { max-height: 240px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; background: #191919; padding: 12px; border-radius: 8px; font-size: 12px; }
+                            .approval-buttons { display: flex; justify-content: flex-end; gap: 8px; }
+                            .approval-buttons button { padding: 8px 14px; border-radius: 8px; border: 1px solid var(--line); background: transparent; }
+                            .approval-buttons .allow { background: var(--accent); color: #05251c; border: 0; font-weight: 600; }
+                            .toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); z-index: 20; max-width: calc(100% - 24px); background: #3b3b3b; color: white; border: 1px solid #555; border-radius: 10px; padding: 10px 14px; font-size: 13px; display: none; }
+                            .toast.visible { display: block; }
+                            @media (max-width: 980px) {
+                              .sidebar { display: none; }
+                              .desktop { width: 300px; flex-basis: 300px; }
+                              .content { padding-inline: 18px; }
+                            }
+                            @media (max-width: 720px) {
+                              .app { display: block; }
+                              .topbar { height: 52px; padding: 0 14px; }
+                              .content { min-height: calc(100vh - 52px); padding: 8px 14px 0; }
+                              .chat { gap: 18px; }
+                              .message.user { max-width: 90%; }
+                              .desktop { width: 100%; border-left: 0; border-top: 1px solid rgba(255,255,255,.08); padding: 14px; }
+                              .screen-frame { min-height: 180px; max-height: 45vh; }
+                              .composer-wrap { padding-bottom: max(10px, env(safe-area-inset-bottom)); }
+                              .hint { font-size: 10px; }
+                            }
+                          </style>
+                        </head>
+                        <body>
+                          <div class="app">
+                            <aside class="sidebar">
+                              <div class="brand"><span class="brand-mark">✳</span> LocalAgent</div>
+                              <button class="nav-button" id="newChat">＋ &nbsp; New chat</button>
+                              <button class="nav-button" id="chatHistory">◷ &nbsp; Chat history</button>
+                              <div class="sidebar-footer">
+                                Private home-PC assistant<br>
+                                <span id="sideStatus">Connecting…</span><br><br>
+                                Regular chat is open. Agent tools and desktop control require your code.
+                              </div>
+                            </aside>
 
-    <main class="main">
-      <header class="topbar">
-        <div class="model-label"><span id="modelLabel">qwen3:4b</span> <small id="modelHint">default model</small></div>
-        <div class="connection"><span class="dot" id="statusDot"></span><span id="statusText">Connecting to home PC…</span></div>
-      </header>
-      <section class="content">
-        <div class="chat" id="chat">
-          <div class="welcome" id="welcome">
-            <h1>What can I help with?</h1>
-            <p>Your AI runs on your home PC. Ask a regular question, or unlock Agent mode for desktop tools.</p>
-          </div>
-        </div>
-        <div class="composer-wrap">
-          <div class="mode-row">
-            <button class="mode active" id="chatMode">Chat</button>
-            <button class="mode" id="agentMode">Agent</button>
-            <div class="agent-code" id="agentCodeWrap">
-              <input id="agentCode" type="password" autocomplete="off" placeholder="Agent code (kept in memory only)" aria-label="Agent code">
-              <button class="small-button" id="loadModels" type="button">Unlock &amp; load models</button>
-            </div>
-          </div>
-          <div class="model-picker" id="modelPicker">
-            <label for="modelSelect">Model</label>
-            <select id="modelSelect" aria-label="Ollama model">
-              <option value="qwen3:4b">Qwen3:4b · Deep thinking (slower)</option>
-              <option value="qwen3:1.7b">Qwen3:1.7b · Fast answers</option>
-            </select>
-            <button class="small-button" id="refreshModels" type="button" aria-label="Refresh model list" hidden>↻</button>
-          </div>
-          <details class="chat-settings" id="chatSettings" hidden>
-            <summary>Response settings</summary>
-            <div class="chat-settings-grid">
-              <label class="chat-setting" for="contextSize">
-                Context size
-                <select id="contextSize">
-                  <option value="2048">2K</option>
-                  <option value="4096" selected>4K</option>
-                  <option value="8192">8K</option>
-                  <option value="16384">16K</option>
-                  <option value="32768">32K</option>
-                </select>
-              </label>
-              <label class="chat-setting" for="temperature">
-                Temperature <output id="temperatureValue" for="temperature">0.6</output>
-                <input id="temperature" type="range" min="0" max="2" step="0.1" value="0.6">
-              </label>
-            </div>
-          </details>
-          <form class="composer" id="composer">
-            <textarea id="prompt" rows="1" placeholder="Message LocalAgent" aria-label="Message LocalAgent"></textarea>
-            <div class="compose-bottom">
-              <span class="hint">Enter to send · Shift+Enter for a new line</span>
-              <button class="send" id="send" type="submit" aria-label="Send message">↑</button>
-            </div>
-          </form>
-          <div class="queue-note" id="queueNote"></div>
-        </div>
-      </section>
-    </main>
+                            <main class="main">
+                              <header class="topbar">
+                                <div class="model-label"><span id="modelLabel">qwen3:4b</span> <small id="modelHint">default model</small></div>
+                                <div class="connection"><span class="dot" id="statusDot"></span><span id="statusText">Connecting to home PC…</span></div>
+                              </header>
+                              <section class="content">
+                                <div class="chat" id="chat">
+                                  <div class="welcome" id="welcome">
+                                    <h1>What can I help with?</h1>
+                                    <p>Your AI runs on your home PC. Ask a regular question, or unlock Agent mode for desktop tools.</p>
+                                  </div>
+                                </div>
+                                <div class="composer-wrap">
+                                  <div class="mode-row">
+                                    <button class="mode active" id="chatMode">Chat</button>
+                                    <button class="mode" id="agentMode">Agent</button>
+                                    <div class="agent-code" id="agentCodeWrap">
+                                      <input id="agentCode" type="password" autocomplete="off" placeholder="Agent code (kept in memory only)" aria-label="Agent code">
+                                      <button class="small-button" id="loadModels" type="button">Unlock &amp; load models</button>
+                                    </div>
+                                  </div>
+                                  <div class="model-picker" id="modelPicker">
+                                    <label for="modelSelect">Model</label>
+                                    <select id="modelSelect" aria-label="Ollama model">
+                                      <option value="qwen3:4b">Qwen3:4b · Deep thinking (slower)</option>
+                                      <option value="qwen3:1.7b">Qwen3:1.7b · Fast answers</option>
+                                      <option value="pmadams5506/qwen-uncensored">Qwen Uncensored</option>
+                                    </select>
+                                    <button class="small-button" id="refreshModels" type="button" aria-label="Refresh model list" hidden>↻</button>
+                                  </div>
+                                  <details class="chat-settings" id="chatSettings" hidden>
+                                    <summary>Response settings</summary>
+                                    <div class="chat-settings-grid">
+                                      <label class="chat-setting" for="contextSize">
+                                        Context size
+                                        <select id="contextSize">
+                                          <option value="2048">2K</option>
+                                          <option value="4096" selected>4K</option>
+                                          <option value="8192">8K</option>
+                                          <option value="16384">16K</option>
+                                          <option value="32768">32K</option>
+                                        </select>
+                                      </label>
+                                      <label class="chat-setting" for="temperature">
+                                        Temperature <output id="temperatureValue" for="temperature">0.6</output>
+                                        <input id="temperature" type="range" min="0" max="2" step="0.1" value="0.6">
+                                      </label>
+                                    </div>
+                                  </details>
+                                  <form class="composer" id="composer">
+                                    <textarea id="prompt" rows="1" placeholder="Message LocalAgent" aria-label="Message LocalAgent"></textarea>
+                                    <div class="compose-bottom">
+                                      <span class="hint">Enter to send · Shift+Enter for a new line</span>
+                                      <button class="send" id="send" type="submit" aria-label="Send message">↑</button>
+                                    </div>
+                                  </form>
+                                  <div class="queue-note" id="queueNote"></div>
+                                </div>
+                              </section>
+                            </main>
 
-    <aside class="desktop">
-      <div class="desktop-head">
-        <h2>Home PC</h2>
-        <div class="desktop-actions" id="desktopActions" hidden>
-          <button class="small-button" id="capture">Refresh</button>
-          <button class="small-button" id="liveView">Live view</button>
-          <button class="small-button" id="fullscreen">Full screen</button>
-        </div>
-      </div>
-      <div class="desktop-locked" id="desktopLocked">
-        <p>Desktop viewing and controls are locked. Unlock Agent access with your code to continue.</p>
-        <button class="small-button" id="unlockDesktop" type="button">Enter agent code</button>
-      </div>
-      <div class="desktop-unlocked" id="desktopUnlocked" hidden>
-        <div class="screen-frame" id="screenFrame" tabindex="0" aria-label="Remote desktop preview">
-          <div class="screen-empty" id="screenEmpty">Unlock Agent mode to view your desktop.<br><br>Refresh for a snapshot or start Live view.</div>
-          <img id="screen" alt="Home PC desktop preview">
-          <span class="cursor-marker" id="cursorMarker"></span>
-        </div>
-        <label class="fps-control" for="liveFps">
-          <span>Live FPS</span>
-          <input id="liveFps" type="range" min="1" max="30" step="1" value="2">
-          <output id="liveFpsValue" for="liveFps">2 FPS</output>
-        </label>
-        <label class="preview-size-control" for="previewSize">
-          <span>Capture size</span>
-          <select id="previewSize">
-            <option value="auto">Auto</option>
-            <option value="720p">720p</option>
-          </select>
-        </label>
-        <div class="desktop-hint">Auto adapts resolution to the FPS target. 720p keeps a 1280×720 source and the browser scales it to fit; this interpolation does not restore missing detail and larger frames may reduce FPS.</div>
-        <div class="desktop-hint" id="liveFpsStatus" role="status">Actual rate appears while Live view is running.</div>
-        <div class="desktop-control">
-          <button data-key="enter">Enter</button>
-          <button data-key="tab">Tab</button>
-          <button data-key="escape">Esc</button>
-        </div>
-        <div class="key-modifiers" aria-label="Keyboard shortcut modifiers">
-          <button type="button" data-modifier="ctrl" aria-pressed="false">Ctrl</button>
-          <button type="button" data-modifier="alt" aria-pressed="false">Alt</button>
-          <button type="button" data-modifier="shift" aria-pressed="false">Shift</button>
-          <button type="button" data-modifier="win" aria-pressed="false">Win</button>
-        </div>
-        <div class="key-send-row">
-          <select id="keySelect" aria-label="Keyboard key"><option value="">Select key…</option></select>
-          <button class="small-button" id="sendKey" type="button">Send key</button>
-        </div>
-        <div class="desktop-hint">In full screen, keyboard, mouse movement, clicks, scrolling, and dragging are sent to the home PC. Click inside the remote game first so it has focus. Some games ignore synthetic input; this does not bypass anti-cheat. Press Escape to leave full screen. Ctrl+Alt+Delete is reserved by Windows.</div>
-        <form class="key-input" id="typeForm">
-          <input id="typeText" maxlength="1000" placeholder="Type on home PC">
-          <button class="small-button" type="submit">Type</button>
-        </form>
-      </div>
-    </aside>
-  </div>
+                            <aside class="desktop">
+                              <div class="desktop-head">
+                                <h2>Home PC</h2>
+                                <div class="desktop-actions" id="desktopActions" hidden>
+                                  <button class="small-button" id="capture">Refresh</button>
+                                  <button class="small-button" id="liveView">Live view</button>
+                                  <button class="small-button" id="fullscreen">Full screen</button>
+                                </div>
+                              </div>
+                              <div class="desktop-locked" id="desktopLocked">
+                                <p>Desktop viewing and controls are locked. Unlock Agent access with your code to continue.</p>
+                                <button class="small-button" id="unlockDesktop" type="button">Enter agent code</button>
+                              </div>
+                              <div class="desktop-unlocked" id="desktopUnlocked" hidden>
+                                <div class="screen-frame" id="screenFrame" tabindex="0" aria-label="Remote desktop preview">
+                                  <div class="screen-empty" id="screenEmpty">Unlock Agent mode to view your desktop.<br><br>Refresh for a snapshot or start Live view.</div>
+                                  <img id="screen" alt="Home PC desktop preview">
+                                  <span class="cursor-marker" id="cursorMarker"></span>
+                                </div>
+                                <label class="fps-control" for="liveFps">
+                                  <span>Live FPS</span>
+                                  <input id="liveFps" type="range" min="1" max="30" step="1" value="2">
+                                  <output id="liveFpsValue" for="liveFps">2 FPS</output>
+                                </label>
+                                <label class="preview-size-control" for="previewSize">
+                                  <span>Capture size</span>
+                                  <select id="previewSize">
+                                    <option value="auto">Auto</option>
+                                    <option value="720p">720p</option>
+                                  </select>
+                                </label>
+                                <div class="desktop-hint">Auto adapts resolution to the FPS target. 720p keeps a 1280×720 source and the browser scales it to fit; this interpolation does not restore missing detail and larger frames may reduce FPS.</div>
+                                <div class="desktop-hint" id="liveFpsStatus" role="status">Actual rate appears while Live view is running.</div>
+                                <div class="desktop-control">
+                                  <button data-key="enter">Enter</button>
+                                  <button data-key="tab">Tab</button>
+                                  <button data-key="escape">Esc</button>
+                                </div>
+                                <div class="key-modifiers" aria-label="Keyboard shortcut modifiers">
+                                  <button type="button" data-modifier="ctrl" aria-pressed="false">Ctrl</button>
+                                  <button type="button" data-modifier="alt" aria-pressed="false">Alt</button>
+                                  <button type="button" data-modifier="shift" aria-pressed="false">Shift</button>
+                                  <button type="button" data-modifier="win" aria-pressed="false">Win</button>
+                                </div>
+                                <div class="key-send-row">
+                                  <select id="keySelect" aria-label="Keyboard key"><option value="">Select key…</option></select>
+                                  <button class="small-button" id="sendKey" type="button">Send key</button>
+                                </div>
+                                <div class="desktop-hint">In full screen, keyboard, mouse movement, clicks, scrolling, and dragging are sent to the home PC. Click inside the remote game first so it has focus. Some games ignore synthetic input; this does not bypass anti-cheat. Press Escape to leave full screen. Ctrl+Alt+Delete is reserved by Windows.</div>
+                                <form class="key-input" id="typeForm">
+                                  <input id="typeText" maxlength="1000" placeholder="Type on home PC">
+                                  <button class="small-button" type="submit">Type</button>
+                                </form>
+                              </div>
+                            </aside>
+                          </div>
 
-  <div class="approval-backdrop" id="approvalBackdrop">
-    <div class="approval" role="dialog" aria-modal="true" aria-labelledby="approvalTitle">
-      <h2 id="approvalTitle">Agent action needs approval</h2>
-      <p id="approvalSummary"></p>
-      <pre id="approvalPreview"></pre>
-      <div class="approval-buttons">
-        <button id="denyApproval">Deny</button>
-        <button class="allow" id="allowApproval">Allow this action</button>
-      </div>
-    </div>
-  </div>
-  <div class="toast" id="toast" role="status"></div>
-  <script>
-    // Replace this URL with the HTTPS Tailscale Serve address for your home PC.
-    const API_BASE = "https://rogert.tail2064de.ts.net";
-    const MODEL = "qwen3:4b";
-    const FAST_MODEL = "qwen3:1.7b";
-    const PUBLIC_MODELS = [MODEL, FAST_MODEL];
-    const state = {
-      sessionId: sessionStorage.getItem("localagent-session") || "",
-      agentCode: "",
-      mode: "chat",
-      model: MODEL,
-      modelsUnlocked: false,
-      queueMessages: new Map(),
-      pendingApprovals: new Set(),
-      approvalQueue: [],
-      activeApproval: null,
-      activePolls: new Set(),
-      pointerStart: null,
-      pointerLast: null,
-      fullscreenHeldKeys: new Map(),
-      cursorScreen: null,
-      fullscreenInputQueue: [],
-      fullscreenInputTimer: null,
-      fullscreenInputBusy: false,
-      lastMouseMoveAt: 0,
-      screenObjectUrl: null,
-      liveView: false,
-      liveTimer: null,
-      liveFps: 2,
-      previewSize: "auto",
-      lastFrameAt: null,
-      frameIntervals: [],
-      context: 4096,
-      temperature: 0.6
-    };
-    const $ = (id) => document.getElementById(id);
+                          <dialog class="history-dialog" id="historyDialog" aria-labelledby="historyTitle">
+                            <div class="history-header">
+                              <h2 id="historyTitle">Chat history</h2>
+                              <div class="header-actions">
+                                <button class="small-button" id="viewAllHistory" type="button">View all users</button>
+                                <button class="small-button" id="closeHistory" type="button">Close</button>
+                              </div>
+                            </div>
+                            <div class="history-list" id="historyList"></div>
+                          </dialog>
 
-    function toast(message) {
-      const el = $("toast");
-      el.textContent = message;
-      el.classList.add("visible");
-      clearTimeout(toast.timer);
-      toast.timer = setTimeout(() => el.classList.remove("visible"), 4500);
-    }
+                          <div class="approval-backdrop" id="approvalBackdrop">
+                            <div class="approval" role="dialog" aria-modal="true" aria-labelledby="approvalTitle">
+                              <h2 id="approvalTitle">Agent action needs approval</h2>
+                              <p id="approvalSummary"></p>
+                              <pre id="approvalPreview"></pre>
+                              <div class="approval-buttons">
+                                <button id="denyApproval">Deny</button>
+                                <button class="allow" id="allowApproval">Allow this action</button>
+                              </div>
+                            </div>
+                          </div>
+                          <div class="toast" id="toast" role="status"></div>
+                          <script>
+                            // Replace this URL with the HTTPS Tailscale Serve address for your home PC.
+                            const API_BASE = "https://rogert.tail2064de.ts.net";
+                            const MODEL = "qwen3:4b";
+                            const FAST_MODEL = "qwen3:1.7b";
+                            const UNCENSORED_MODEL = "pmadams5506/qwen-uncensored";
+                            let PUBLIC_MODELS = [MODEL, FAST_MODEL, UNCENSORED_MODEL];
+                            const state = {
+                              sessionId: sessionStorage.getItem("localagent-session") || "",
+                              clientId: localStorage.getItem("localagent-client") || "",
+                              conversationId: localStorage.getItem("localagent-conversation") || "",
+                              historyAll: false,
+                              readOnlyConversation: false,
+                              agentCode: "",
+                              mode: "chat",
+                              model: MODEL,
+                              modelsUnlocked: false,
+                              queueMessages: new Map(),
+                              pendingApprovals: new Set(),
+                              approvalQueue: [],
+                              activeApproval: null,
+                              activePolls: new Set(),
+                              pointerStart: null,
+                              pointerLast: null,
+                              fullscreenHeldKeys: new Map(),
+                              cursorScreen: null,
+                              fullscreenInputQueue: [],
+                              fullscreenInputTimer: null,
+                              fullscreenInputBusy: false,
+                              lastMouseMoveAt: 0,
+                              screenObjectUrl: null,
+                              liveView: false,
+                              liveTimer: null,
+                              liveFps: 2,
+                              previewSize: "auto",
+                              lastFrameAt: null,
+                              frameIntervals: [],
+                              context: 4096,
+                              temperature: 0.6
+                            };
+                            const $ = (id) => document.getElementById(id);
 
-    function renderQueueNote() {
-      $("queueNote").textContent = state.queueMessages.values().next().value || "";
-    }
+                            function toast(message) {
+                              const el = $("toast");
+                              el.textContent = message;
+                              el.classList.add("visible");
+                              clearTimeout(toast.timer);
+                              toast.timer = setTimeout(() => el.classList.remove("visible"), 4500);
+                            }
 
-    function updateModelLabel() {
-      $("modelLabel").textContent = state.model;
-      $("modelHint").textContent = state.model === MODEL
-        ? "Deep thinking · slower"
-        : state.model === FAST_MODEL
-          ? "Fast answers"
-          : "Agent-code model";
-    }
+                            function newLocalId() {
+                              const bytes = new Uint8Array(24);
+                              crypto.getRandomValues(bytes);
+                              let binary = "";
+                              bytes.forEach(byte => { binary += String.fromCharCode(byte); });
+                              return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+                            }
 
-    function setPublicModelOptions() {
-      const select = $("modelSelect");
-      const options = [
-        [MODEL, "Qwen3:4b · Deep thinking (slower)"],
-        [FAST_MODEL, "Qwen3:1.7b · Fast answers"]
-      ];
-      select.replaceChildren(...options.map(([value, label]) => {
-        const option = document.createElement("option");
-        option.value = value;
-        option.textContent = label;
-        return option;
-      }));
-      if (!PUBLIC_MODELS.includes(state.model)) state.model = MODEL;
-      select.value = state.model;
-      updateModelLabel();
-    }
+                            function getBrowserId() {
+                              if (!/^[A-Za-z0-9_-]{16,128}$/.test(state.clientId)) {
+                                state.clientId = newLocalId();
+                                localStorage.setItem("localagent-client", state.clientId);
+                              }
+                              return state.clientId;
+                            }
 
-    function updateLockedFeatures() {
-      const unlocked = state.modelsUnlocked;
-      $("chatSettings").hidden = !unlocked;
-      $("desktopActions").hidden = !unlocked;
-      $("desktopLocked").hidden = unlocked;
-      $("desktopUnlocked").hidden = !unlocked;
-    }
+                            function setConversationId(id) {
+                              state.conversationId = id || "";
+                              if (state.conversationId) {
+                                localStorage.setItem("localagent-conversation", state.conversationId);
+                              } else {
+                                localStorage.removeItem("localagent-conversation");
+                              }
+                            }
 
-    async function loadModels() {
-      state.agentCode = $("agentCode").value;
-      if (!state.agentCode) {
-        toast("Enter your agent code first.");
-        return;
-      }
-      $("loadModels").disabled = true;
-      $("refreshModels").disabled = true;
-      $("agentCode").disabled = true;
-      try {
-        const result = await api("/api/models", {agent: true});
-        if (!Array.isArray(result.models) || result.models.some(model => typeof model !== "string")) {
-          throw new Error("The home PC returned an invalid model list.");
-        }
-        const installedModels = Array.from(new Set(result.models));
-        const models = Array.from(new Set([...PUBLIC_MODELS, ...installedModels]));
-        const select = $("modelSelect");
-        const selected = state.model;
-        select.replaceChildren(...models.map(model => {
-          const option = document.createElement("option");
-          option.value = model;
-          option.textContent = model === MODEL
-            ? "Qwen3:4b · Deep thinking (slower)"
-            : model === FAST_MODEL
-              ? "Qwen3:1.7b · Fast answers"
-              : model;
-          return option;
-        }));
-        state.model = models.includes(selected) ? selected : MODEL;
-        select.value = state.model;
-        state.modelsUnlocked = true;
-        updateLockedFeatures();
-        $("refreshModels").hidden = false;
-        updateModelLabel();
-        toast(installedModels.length
-          ? "Loaded " + installedModels.length + " installed Ollama model(s)."
-          : "No installed Ollama models were found. Check the Ollama models folder.");
-      } catch (error) {
-        state.modelsUnlocked = false;
-        updateLockedFeatures();
-        $("refreshModels").hidden = true;
-        setPublicModelOptions();
-        toast(error.message);
-      } finally {
-        $("loadModels").disabled = false;
-        $("refreshModels").disabled = false;
-        $("agentCode").disabled = false;
-      }
-    }
+                            function renderQueueNote() {
+                              $("queueNote").textContent = state.queueMessages.values().next().value || "";
+                            }
 
-    function api(path, options = {}) {
-      if (location.protocol === "file:") {
-        throw new Error("Open LocalAgent from its configured website origin; local file pages are blocked by backend origin security.");
-      }
-      if (API_BASE.includes("YOUR-HOME-PC")) {
-        throw new Error("Set API_BASE in website/index.html to your Tailscale Serve HTTPS address.");
-      }
-      const headers = Object.assign({"Content-Type": "application/json"}, options.headers || {});
-      if (state.sessionId && path !== "/api/session") headers["X-Session-ID"] = state.sessionId;
-      if (options.agent) {
-        if (!state.agentCode) throw new Error("Enter your agent code first.");
-        headers["X-Agent-Code"] = state.agentCode;
-      }
-      return fetch(API_BASE + path, Object.assign({}, options, {headers}))
-        .then(async (response) => {
-          const contentType = response.headers.get("Content-Type") || "";
-          if (response.ok && contentType.startsWith("image/jpeg")) {
-            const readNumber = name => {
-              const value = response.headers.get(name);
-              const number = Number(value);
-              if (value === null || !Number.isFinite(number)) {
-                throw new Error("The home PC returned invalid desktop preview metadata.");
-              }
-              return number;
-            };
-            return {
-              blob: await response.blob(),
-              width: readNumber("X-Preview-Width"),
-              height: readNumber("X-Preview-Height"),
-              screen_left: readNumber("X-Screen-Left"),
-              screen_top: readNumber("X-Screen-Top"),
-              screen_width: readNumber("X-Screen-Width"),
-              screen_height: readNumber("X-Screen-Height"),
-              cursor_x: readNumber("X-Cursor-X"),
-              cursor_y: readNumber("X-Cursor-Y")
-            };
-          }
-          const result = await response.json().catch(() => ({}));
-          if (response.status === 403 && result.error === "Refresh the page to start a new session.") {
-            sessionStorage.removeItem("localagent-session");
-            state.sessionId = "";
-            throw new Error("The browser session expired. Reload the page to reconnect.");
-          }
-          if (!response.ok) throw new Error(result.error || "Request failed (" + response.status + ").");
-          return result;
-        });
-    }
+                            function updateModelLabel() {
+                              $("modelLabel").textContent = state.model || "No model selected";
+                              if (!state.model) {
+                                $("modelHint").textContent = "Configure a public model or unlock Agent mode";
+                                return;
+                              }
+                              $("modelHint").textContent = state.model === MODEL
+                                ? "Deep thinking · slower"
+                                : state.model === FAST_MODEL
+                                  ? "Fast answers"
+                                  : state.model === UNCENSORED_MODEL
+                                    ? "Qwen Uncensored"
+                                    : PUBLIC_MODELS.includes(state.model)
+                                      ? "Public model"
+                                      : "Agent-code model";
+                            }
 
-    function safeMarkdownUrl(value) {
-        try {
-          const url = new URL(value, document.baseURI);
-          return url.protocol === "http:" || url.protocol === "https:" ? url.href : null;
-        } catch (_error) {
-          return null;
-        }
-    }
+                            function publicModelLabel(model) {
+                              if (model === MODEL) return "Qwen3:4b · Deep thinking (slower)";
+                              if (model === FAST_MODEL) return "Qwen3:1.7b · Fast answers";
+                              if (model === UNCENSORED_MODEL) return "Qwen Uncensored";
+                              return model;
+                            }
 
-    function appendInlineMarkdown(parent, text) {
-        const tokenPattern = /!\[([^\]]*)\]\(([^)\s]+)(?:\s+"([^"]*)")?\)|\[([^\]]+)\]\(([^)\s]+)(?:\s+"([^"]*)")?\)|`([^`]+)`|\*\*([\s\S]+?)\*\*|__([\s\S]+?)__|~~([\s\S]+?)~~|\*([^*\n]+)\*|_([^_\n]+)_|(https?:\/\/[^\s<]+)/g;
-        let cursor = 0;
-        let match;
-        while ((match = tokenPattern.exec(text)) !== null) {
-          if (match.index > cursor) parent.appendChild(document.createTextNode(text.slice(cursor, match.index)));
-          let node;
-          if (match[1] !== undefined) {
-            const url = safeMarkdownUrl(match[2]);
-            if (!url) {
-              parent.appendChild(document.createTextNode(match[0]));
-              cursor = tokenPattern.lastIndex;
-              continue;
-            }
-            node = document.createElement("img");
-            node.className = "markdown-image";
-            node.alt = match[1];
-            node.src = url;
-            node.loading = "lazy";
-            node.referrerPolicy = "no-referrer";
-            if (match[3]) node.title = match[3];
-          } else if (match[4] !== undefined || match[13] !== undefined) {
-            const label = match[4] !== undefined ? match[4] : match[13];
-            const rawUrl = match[4] !== undefined ? match[5] : match[13];
-            const url = safeMarkdownUrl(rawUrl);
-            if (!url) {
-              parent.appendChild(document.createTextNode(match[0]));
-              cursor = tokenPattern.lastIndex;
-              continue;
-            }
-            node = document.createElement("a");
-            node.href = url;
-            node.target = "_blank";
-            node.rel = "noopener noreferrer";
-            node.textContent = label;
-            if (match[4] !== undefined && match[6]) node.title = match[6];
-          } else if (match[7] !== undefined) {
-            node = document.createElement("code");
-            node.textContent = match[7];
-          } else if (match[8] !== undefined || match[9] !== undefined) {
-            node = document.createElement("strong");
-            appendInlineMarkdown(node, match[8] !== undefined ? match[8] : match[9]);
-          } else if (match[10] !== undefined) {
-            node = document.createElement("del");
-            appendInlineMarkdown(node, match[10]);
-          } else if (match[11] !== undefined || match[12] !== undefined) {
-            node = document.createElement("em");
-            appendInlineMarkdown(node, match[11] !== undefined ? match[11] : match[12]);
-          }
-          if (node) parent.appendChild(node);
-          cursor = tokenPattern.lastIndex;
-        }
-        if (cursor < text.length) parent.appendChild(document.createTextNode(text.slice(cursor)));
-    }
+                            function setPublicModelOptions(models = PUBLIC_MODELS) {
+                              if (!Array.isArray(models) || models.some(model => typeof model !== "string" || !model.trim())) {
+                                throw new Error("The home PC returned an invalid public model list.");
+                              }
+                              const selected = state.model;
+                              PUBLIC_MODELS = Array.from(new Set(models));
+                              const select = $("modelSelect");
+                              const options = PUBLIC_MODELS.map(model => {
+                                const option = document.createElement("option");
+                                option.value = model;
+                                option.textContent = publicModelLabel(model);
+                                return option;
+                              });
+                              if (!options.length) {
+                                const option = document.createElement("option");
+                                option.value = "";
+                                option.textContent = "No public models configured";
+                                options.push(option);
+                              }
+                              select.replaceChildren(...options);
+                              if (!PUBLIC_MODELS.includes(state.model)) {
+                                state.model = PUBLIC_MODELS.includes(MODEL)
+                                  ? MODEL
+                                  : (PUBLIC_MODELS[0] || "");
+                              } else if (PUBLIC_MODELS.includes(selected)) {
+                                state.model = selected;
+                              }
+                              select.value = state.model;
+                              select.disabled = PUBLIC_MODELS.length === 0;
+                              updateModelLabel();
+                            }
 
-    function splitTableRow(line) {
-        return line.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map(cell => cell.trim());
-    }
+                            function updateLockedFeatures() {
+                              const unlocked = state.modelsUnlocked;
+                              $("chatSettings").hidden = !unlocked;
+                              $("desktopActions").hidden = !unlocked;
+                              $("desktopLocked").hidden = unlocked;
+                              $("desktopUnlocked").hidden = !unlocked;
+                            }
 
-    function isTableSeparator(line) {
-        const cells = splitTableRow(line);
-        return cells.length > 0 && cells.every(cell => /^:?-{3,}:?$/.test(cell));
-    }
+                            async function loadModels() {
+                              state.agentCode = $("agentCode").value;
+                              if (!state.agentCode) {
+                                toast("Enter your agent code first.");
+                                return;
+                              }
+                              $("loadModels").disabled = true;
+                              $("refreshModels").disabled = true;
+                              $("agentCode").disabled = true;
+                              try {
+                                const result = await api("/api/models", {agent: true});
+                                if (!Array.isArray(result.models) || result.models.some(model => typeof model !== "string")) {
+                                  throw new Error("The home PC returned an invalid model list.");
+                                }
+                                const installedModels = Array.from(new Set(result.models));
+                                const models = Array.from(new Set([...PUBLIC_MODELS, ...installedModels]));
+                                const select = $("modelSelect");
+                                const selected = state.model;
+                                const options = models.map(model => {
+                                  const option = document.createElement("option");
+                                  option.value = model;
+                                  option.textContent = publicModelLabel(model);
+                                  return option;
+                                });
+                                if (!options.length) {
+                                  const option = document.createElement("option");
+                                  option.value = "";
+                                  option.textContent = "No installed models found";
+                                  options.push(option);
+                                }
+                                select.replaceChildren(...options);
+                                state.model = models.includes(selected)
+                                  ? selected
+                                  : (PUBLIC_MODELS.find(model => models.includes(model))
+                                    || models[0]
+                                    || "");
+                                select.value = state.model;
+                                select.disabled = models.length === 0;
+                                state.modelsUnlocked = true;
+                                updateLockedFeatures();
+                                $("refreshModels").hidden = false;
+                                updateModelLabel();
+                                toast(installedModels.length
+                                  ? "Loaded " + installedModels.length + " installed Ollama model(s)."
+                                  : "No installed Ollama models were found. Check the Ollama models folder.");
+                              } catch (error) {
+                                state.modelsUnlocked = false;
+                                updateLockedFeatures();
+                                $("refreshModels").hidden = true;
+                                setPublicModelOptions();
+                                toast(error.message);
+                              } finally {
+                                $("loadModels").disabled = false;
+                                $("refreshModels").disabled = false;
+                                $("agentCode").disabled = false;
+                              }
+                            }
 
-    function appendMarkdownBlocks(parent, source) {
-        const lines = source.replace(/\r\n?/g, "\n").split("\n");
-        let index = 0;
-        const isFence = line => /^\s*(`{3,}|~{3,})/.test(line);
-        const isList = line => /^\s*(?:[-*+]|\d+[.)])\s+/.test(line);
-        const isTable = at => at + 1 < lines.length && /\|/.test(lines[at]) && isTableSeparator(lines[at + 1]);
-        const isBlockStart = at => at < lines.length && (
-          isFence(lines[at]) ||
-          /^ {0,3}#{1,6}\s/.test(lines[at]) ||
-          /^ {0,3}(?:---+|\*\*\*+|___+)\s*$/.test(lines[at]) ||
-          /^ {0,3}>\s?/.test(lines[at]) ||
-          isList(lines[at]) ||
-          isTable(at)
-        );
+                            function api(path, options = {}) {
+                              if (location.protocol === "file:") {
+                                throw new Error("Open LocalAgent from its configured website origin; local file pages are blocked by backend origin security.");
+                              }
+                              if (API_BASE.includes("YOUR-HOME-PC")) {
+                                throw new Error("Set API_BASE in website/index.html to your Tailscale Serve HTTPS address.");
+                              }
+                              const headers = Object.assign({"Content-Type": "application/json"}, options.headers || {});
+                              if (state.sessionId && path !== "/api/session") headers["X-Session-ID"] = state.sessionId;
+                              if (options.agent) {
+                                if (!state.agentCode) throw new Error("Enter your agent code first.");
+                                headers["X-Agent-Code"] = state.agentCode;
+                              }
+                              return fetch(API_BASE + path, Object.assign({}, options, {headers}))
+                                .then(async (response) => {
+                                  const contentType = response.headers.get("Content-Type") || "";
+                                  if (response.ok && contentType.startsWith("image/jpeg")) {
+                                    const readNumber = name => {
+                                      const value = response.headers.get(name);
+                                      const number = Number(value);
+                                      if (value === null || !Number.isFinite(number)) {
+                                        throw new Error("The home PC returned invalid desktop preview metadata.");
+                                      }
+                                      return number;
+                                    };
+                                    return {
+                                      blob: await response.blob(),
+                                      width: readNumber("X-Preview-Width"),
+                                      height: readNumber("X-Preview-Height"),
+                                      screen_left: readNumber("X-Screen-Left"),
+                                      screen_top: readNumber("X-Screen-Top"),
+                                      screen_width: readNumber("X-Screen-Width"),
+                                      screen_height: readNumber("X-Screen-Height"),
+                                      cursor_x: readNumber("X-Cursor-X"),
+                                      cursor_y: readNumber("X-Cursor-Y")
+                                    };
+                                  }
+                                  const result = await response.json().catch(() => ({}));
+                                  if (response.status === 403 && result.error === "Refresh the page to start a new session.") {
+                                    sessionStorage.removeItem("localagent-session");
+                                    state.sessionId = "";
+                                    throw new Error("The browser session expired. Reload the page to reconnect.");
+                                  }
+                                  if (!response.ok) throw new Error(result.error || "Request failed (" + response.status + ").");
+                                  return result;
+                                });
+                            }
 
-        while (index < lines.length) {
-          const line = lines[index];
-          if (!line.trim()) {
-            index++;
-            continue;
-          }
+                            function safeMarkdownUrl(value) {
+                                try {
+                                  const url = new URL(value, document.baseURI);
+                                  return url.protocol === "http:" || url.protocol === "https:" ? url.href : null;
+                                } catch (_error) {
+                                  return null;
+                                }
+                            }
 
-          const fence = line.match(/^\s*(`{3,}|~{3,})\s*([^\s`]*)/);
-          if (fence) {
-            const marker = fence[1][0];
-            const codeLines = [];
-            index++;
-            while (index < lines.length && !(marker === "`"
-              ? /^\s*`{3,}\s*$/.test(lines[index])
-              : /^\s*~{3,}\s*$/.test(lines[index]))) {
-              codeLines.push(lines[index++]);
-            }
-            if (index < lines.length) index++;
+                            function appendInlineMarkdown(parent, text) {
+                                const tokenPattern = /!\[([^\]]*)\]\(([^)\s]+)(?:\s+"([^"]*)")?\)|\[([^\]]+)\]\(([^)\s]+)(?:\s+"([^"]*)")?\)|`([^`]+)`|\*\*([\s\S]+?)\*\*|__([\s\S]+?)__|~~([\s\S]+?)~~|\*([^*\n]+)\*|_([^_\n]+)_|(https?:\/\/[^\s<]+)/g;
+                                let cursor = 0;
+                                let match;
+                                while ((match = tokenPattern.exec(text)) !== null) {
+                                  if (match.index > cursor) parent.appendChild(document.createTextNode(text.slice(cursor, match.index)));
+                                  let node;
+                                  if (match[1] !== undefined) {
+                                    const url = safeMarkdownUrl(match[2]);
+                                    if (!url) {
+                                      parent.appendChild(document.createTextNode(match[0]));
+                                      cursor = tokenPattern.lastIndex;
+                                      continue;
+                                    }
+                                    node = document.createElement("img");
+                                    node.className = "markdown-image";
+                                    node.alt = match[1];
+                                    node.src = url;
+                                    node.loading = "lazy";
+                                    node.referrerPolicy = "no-referrer";
+                                    if (match[3]) node.title = match[3];
+                                  } else if (match[4] !== undefined || match[13] !== undefined) {
+                                    const label = match[4] !== undefined ? match[4] : match[13];
+                                    const rawUrl = match[4] !== undefined ? match[5] : match[13];
+                                    const url = safeMarkdownUrl(rawUrl);
+                                    if (!url) {
+                                      parent.appendChild(document.createTextNode(match[0]));
+                                      cursor = tokenPattern.lastIndex;
+                                      continue;
+                                    }
+                                    node = document.createElement("a");
+                                    node.href = url;
+                                    node.target = "_blank";
+                                    node.rel = "noopener noreferrer";
+                                    node.textContent = label;
+                                    if (match[4] !== undefined && match[6]) node.title = match[6];
+                                  } else if (match[7] !== undefined) {
+                                    node = document.createElement("code");
+                                    node.textContent = match[7];
+                                  } else if (match[8] !== undefined || match[9] !== undefined) {
+                                    node = document.createElement("strong");
+                                    appendInlineMarkdown(node, match[8] !== undefined ? match[8] : match[9]);
+                                  } else if (match[10] !== undefined) {
+                                    node = document.createElement("del");
+                                    appendInlineMarkdown(node, match[10]);
+                                  } else if (match[11] !== undefined || match[12] !== undefined) {
+                                    node = document.createElement("em");
+                                    appendInlineMarkdown(node, match[11] !== undefined ? match[11] : match[12]);
+                                  }
+                                  if (node) parent.appendChild(node);
+                                  cursor = tokenPattern.lastIndex;
+                                }
+                                if (cursor < text.length) parent.appendChild(document.createTextNode(text.slice(cursor)));
+                            }
 
-            const block = document.createElement("div");
-            block.className = "code-block";
-            const toolbar = document.createElement("div");
-            toolbar.className = "code-toolbar";
-            const language = document.createElement("span");
-            language.textContent = fence[2] || "Code";
-            const copy = document.createElement("button");
-            copy.className = "copy-code";
-            copy.type = "button";
-            copy.textContent = "Copy code";
-            const codeText = codeLines.join("\n");
-            copy.addEventListener("click", async () => {
-              try {
-                await navigator.clipboard.writeText(codeText);
-                copy.textContent = "Copied";
-                setTimeout(() => { copy.textContent = "Copy code"; }, 1400);
-              } catch (_error) {
-                toast("Couldn't copy automatically; select the code and copy it.");
-              }
-            });
-            toolbar.append(language, copy);
-            const pre = document.createElement("pre");
-            const code = document.createElement("code");
-            code.textContent = codeText;
-            pre.appendChild(code);
-            block.append(toolbar, pre);
-            parent.appendChild(block);
-            continue;
-          }
+                            function splitTableRow(line) {
+                                return line.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map(cell => cell.trim());
+                            }
 
-          const heading = line.match(/^ {0,3}(#{1,6})\s+(.+?)\s*#*\s*$/);
-          if (heading) {
-            const element = document.createElement("h" + heading[1].length);
-            appendInlineMarkdown(element, heading[2]);
-            parent.appendChild(element);
-            index++;
-            continue;
-          }
+                            function isTableSeparator(line) {
+                                const cells = splitTableRow(line);
+                                return cells.length > 0 && cells.every(cell => /^:?-{3,}:?$/.test(cell));
+                            }
 
-          if (/^ {0,3}(?:---+|\*\*\*+|___+)\s*$/.test(line)) {
-            parent.appendChild(document.createElement("hr"));
-            index++;
-            continue;
-          }
+                            function appendMarkdownBlocks(parent, source) {
+                                const lines = source.replace(/\r\n?/g, "\n").split("\n");
+                                let index = 0;
+                                const isFence = line => /^\s*(`{3,}|~{3,})/.test(line);
+                                const isList = line => /^\s*(?:[-*+]|\d+[.)])\s+/.test(line);
+                                const isTable = at => at + 1 < lines.length && /\|/.test(lines[at]) && isTableSeparator(lines[at + 1]);
+                                const isBlockStart = at => at < lines.length && (
+                                  isFence(lines[at]) ||
+                                  /^ {0,3}#{1,6}\s/.test(lines[at]) ||
+                                  /^ {0,3}(?:---+|\*\*\*+|___+)\s*$/.test(lines[at]) ||
+                                  /^ {0,3}>\s?/.test(lines[at]) ||
+                                  isList(lines[at]) ||
+                                  isTable(at)
+                                );
 
-          if (/^ {0,3}>\s?/.test(line)) {
-            const quote = document.createElement("blockquote");
-            const quoteLines = [];
-            while (index < lines.length && /^ {0,3}>\s?/.test(lines[index])) {
-              quoteLines.push(lines[index++].replace(/^ {0,3}>\s?/, ""));
-            }
-            appendMarkdownBlocks(quote, quoteLines.join("\n"));
-            parent.appendChild(quote);
-            continue;
-          }
+                                while (index < lines.length) {
+                                  const line = lines[index];
+                                  if (!line.trim()) {
+                                    index++;
+                                    continue;
+                                  }
 
-          if (isList(line)) {
-            const ordered = /^\s*\d+[.)]\s+/.test(line);
-            const list = document.createElement(ordered ? "ol" : "ul");
-            while (index < lines.length && isList(lines[index]) && /^\s*\d+[.)]\s+/.test(lines[index]) === ordered) {
-              const item = document.createElement("li");
-              item.textContent = "";
-              const content = lines[index++].replace(/^\s*(?:[-*+]|\d+[.)])\s+/, "");
-              appendInlineMarkdown(item, content);
-              list.appendChild(item);
-            }
-            parent.appendChild(list);
-            continue;
-          }
+                                  const fence = line.match(/^\s*(`{3,}|~{3,})\s*([^\s`]*)/);
+                                  if (fence) {
+                                    const marker = fence[1][0];
+                                    const codeLines = [];
+                                    index++;
+                                    while (index < lines.length && !(marker === "`"
+                                      ? /^\s*`{3,}\s*$/.test(lines[index])
+                                      : /^\s*~{3,}\s*$/.test(lines[index]))) {
+                                      codeLines.push(lines[index++]);
+                                    }
+                                    if (index < lines.length) index++;
 
-          if (isTable(index)) {
-            const tableLines = [splitTableRow(lines[index])];
-            index += 2;
-            while (index < lines.length && lines[index].trim() && /\|/.test(lines[index])) {
-              tableLines.push(splitTableRow(lines[index++]));
-            }
-            const wrapper = document.createElement("div");
-            wrapper.className = "markdown-table-wrap";
-            const table = document.createElement("table");
-            table.className = "markdown-table";
-            const head = document.createElement("thead");
-            const headRow = document.createElement("tr");
-            tableLines[0].forEach(value => {
-              const cell = document.createElement("th");
-              appendInlineMarkdown(cell, value);
-              headRow.appendChild(cell);
-            });
-            head.appendChild(headRow);
-            table.appendChild(head);
-            const body = document.createElement("tbody");
-            tableLines.slice(1).forEach(row => {
-              const tableRow = document.createElement("tr");
-              tableLines[0].forEach((_value, column) => {
-                const cell = document.createElement("td");
-                appendInlineMarkdown(cell, row[column] || "");
-                tableRow.appendChild(cell);
-              });
-              body.appendChild(tableRow);
-            });
-            table.appendChild(body);
-            wrapper.appendChild(table);
-            parent.appendChild(wrapper);
-            continue;
-          }
+                                    const block = document.createElement("div");
+                                    block.className = "code-block";
+                                    const toolbar = document.createElement("div");
+                                    toolbar.className = "code-toolbar";
+                                    const language = document.createElement("span");
+                                    language.textContent = fence[2] || "Code";
+                                    const copy = document.createElement("button");
+                                    copy.className = "copy-code";
+                                    copy.type = "button";
+                                    copy.textContent = "Copy code";
+                                    const codeText = codeLines.join("\n");
+                                    copy.addEventListener("click", async () => {
+                                      try {
+                                        await navigator.clipboard.writeText(codeText);
+                                        copy.textContent = "Copied";
+                                        setTimeout(() => { copy.textContent = "Copy code"; }, 1400);
+                                      } catch (_error) {
+                                        toast("Couldn't copy automatically; select the code and copy it.");
+                                      }
+                                    });
+                                    toolbar.append(language, copy);
+                                    const pre = document.createElement("pre");
+                                    const code = document.createElement("code");
+                                    code.textContent = codeText;
+                                    pre.appendChild(code);
+                                    block.append(toolbar, pre);
+                                    parent.appendChild(block);
+                                    continue;
+                                  }
 
-          const paragraphLines = [];
-          while (index < lines.length && lines[index].trim() && !isBlockStart(index)) {
-            paragraphLines.push(lines[index++]);
-          }
-          if (paragraphLines.length) {
-            const paragraph = document.createElement("p");
-            appendInlineMarkdown(paragraph, paragraphLines.join("\n"));
-            parent.appendChild(paragraph);
-          } else {
-            const paragraph = document.createElement("p");
-            appendInlineMarkdown(paragraph, lines[index++]);
-            parent.appendChild(paragraph);
-          }
-        }
-    }
+                                  const heading = line.match(/^ {0,3}(#{1,6})\s+(.+?)\s*#*\s*$/);
+                                  if (heading) {
+                                    const element = document.createElement("h" + heading[1].length);
+                                    appendInlineMarkdown(element, heading[2]);
+                                    parent.appendChild(element);
+                                    index++;
+                                    continue;
+                                  }
 
-    function renderAssistantMessage(target, text) {
-        target.dataset.content = text;
-        target.replaceChildren();
-        target.classList.add("markdown-body");
-        appendMarkdownBlocks(target, text);
-    }
+                                  if (/^ {0,3}(?:---+|\*\*\*+|___+)\s*$/.test(line)) {
+                                    parent.appendChild(document.createElement("hr"));
+                                    index++;
+                                    continue;
+                                  }
 
-    async function init() {
-      try {
-        if (!state.sessionId) {
-          const session = await api("/api/session", {method: "POST", body: "{}"});
-          state.sessionId = session.session_id;
-          sessionStorage.setItem("localagent-session", state.sessionId);
-        }
-        const health = await api("/api/health");
-        if (health.model !== MODEL) throw new Error("The home PC backend is not configured for the fixed model.");
-        $("statusText").textContent = health.agent_enabled ? "Home PC online" : "Agent code not configured";
-        $("sideStatus").textContent = health.agent_enabled
-          ? "Backend ready · Qwen starts on request"
-          : "Backend ready · agent code unavailable";
-        $("statusDot").classList.add("online");
-      } catch (error) {
-        $("statusText").textContent = location.protocol === "file:"
-          ? "Open configured website"
-          : "Home PC unavailable";
-        $("sideStatus").textContent = error.message;
-      }
-    }
+                                  if (/^ {0,3}>\s?/.test(line)) {
+                                    const quote = document.createElement("blockquote");
+                                    const quoteLines = [];
+                                    while (index < lines.length && /^ {0,3}>\s?/.test(lines[index])) {
+                                      quoteLines.push(lines[index++].replace(/^ {0,3}>\s?/, ""));
+                                    }
+                                    appendMarkdownBlocks(quote, quoteLines.join("\n"));
+                                    parent.appendChild(quote);
+                                    continue;
+                                  }
 
-    function addMessage(role, text, isError = false) {
-      $("welcome")?.remove();
-      const el = document.createElement("div");
-      el.className = "message " + role + (isError ? " error" : "");
-      if (role === "assistant" && !isError) renderAssistantMessage(el, text);
-      else el.textContent = text;
-      $("chat").appendChild(el);
-      el.scrollIntoView({block: "nearest", behavior: "smooth"});
-      return el;
-    }
+                                  if (isList(line)) {
+                                    const ordered = /^\s*\d+[.)]\s+/.test(line);
+                                    const list = document.createElement(ordered ? "ol" : "ul");
+                                    while (index < lines.length && isList(lines[index]) && /^\s*\d+[.)]\s+/.test(lines[index]) === ordered) {
+                                      const item = document.createElement("li");
+                                      item.textContent = "";
+                                      const content = lines[index++].replace(/^\s*(?:[-*+]|\d+[.)])\s+/, "");
+                                      appendInlineMarkdown(item, content);
+                                      list.appendChild(item);
+                                    }
+                                    parent.appendChild(list);
+                                    continue;
+                                  }
 
-    function setMode(mode) {
-      state.mode = mode;
-      if (mode === "chat") stopLiveView();
-      $("chatMode").classList.toggle("active", mode === "chat");
-      $("agentMode").classList.toggle("active", mode === "agent");
-      $("agentCodeWrap").classList.toggle("visible", mode === "agent");
-      $("prompt").placeholder = mode === "agent" ? "Tell the agent what you want done" : "Message LocalAgent";
-    }
+                                  if (isTable(index)) {
+                                    const tableLines = [splitTableRow(lines[index])];
+                                    index += 2;
+                                    while (index < lines.length && lines[index].trim() && /\|/.test(lines[index])) {
+                                      tableLines.push(splitTableRow(lines[index++]));
+                                    }
+                                    const wrapper = document.createElement("div");
+                                    wrapper.className = "markdown-table-wrap";
+                                    const table = document.createElement("table");
+                                    table.className = "markdown-table";
+                                    const head = document.createElement("thead");
+                                    const headRow = document.createElement("tr");
+                                    tableLines[0].forEach(value => {
+                                      const cell = document.createElement("th");
+                                      appendInlineMarkdown(cell, value);
+                                      headRow.appendChild(cell);
+                                    });
+                                    head.appendChild(headRow);
+                                    table.appendChild(head);
+                                    const body = document.createElement("tbody");
+                                    tableLines.slice(1).forEach(row => {
+                                      const tableRow = document.createElement("tr");
+                                      tableLines[0].forEach((_value, column) => {
+                                        const cell = document.createElement("td");
+                                        appendInlineMarkdown(cell, row[column] || "");
+                                        tableRow.appendChild(cell);
+                                      });
+                                      body.appendChild(tableRow);
+                                    });
+                                    table.appendChild(body);
+                                    wrapper.appendChild(table);
+                                    parent.appendChild(wrapper);
+                                    continue;
+                                  }
 
-    function updateCursor(x, y, width, height) {
-      const image = $("screen");
-      const marker = $("cursorMarker");
-      if (!image.classList.contains("ready") || !width || !height) return;
-      const imageRect = image.getBoundingClientRect();
-      const frameRect = $("screenFrame").getBoundingClientRect();
-      const scale = Math.min(imageRect.width / width, imageRect.height / height);
-      const drawnWidth = width * scale;
-      const drawnHeight = height * scale;
-      const left = imageRect.left - frameRect.left + (imageRect.width - drawnWidth) / 2 + x * scale;
-      const top = imageRect.top - frameRect.top + (imageRect.height - drawnHeight) / 2 + y * scale;
-      marker.style.left = left + "px";
-      marker.style.top = top + "px";
-      marker.style.display = "block";
-    }
+                                  const paragraphLines = [];
+                                  while (index < lines.length && lines[index].trim() && !isBlockStart(index)) {
+                                    paragraphLines.push(lines[index++]);
+                                  }
+                                  if (paragraphLines.length) {
+                                    const paragraph = document.createElement("p");
+                                    appendInlineMarkdown(paragraph, paragraphLines.join("\n"));
+                                    parent.appendChild(paragraph);
+                                  } else {
+                                    const paragraph = document.createElement("p");
+                                    appendInlineMarkdown(paragraph, lines[index++]);
+                                    parent.appendChild(paragraph);
+                                  }
+                                }
+                            }
 
-    async function pollRequest(id, agent, output, onDone) {
-      if (state.activePolls.has(id)) return;
-      state.activePolls.add(id);
-      while (true) {
-        try {
-          const status = await api("/api/requests/" + encodeURIComponent(id), {agent});
-          if (status.status === "queued") state.queueMessages.set(id, status.message);
-          else state.queueMessages.delete(id);
-          renderQueueNote();
-          if (status.partial && output && status.kind !== "desktop") renderAssistantMessage(output, status.partial);
-          for (const approval of status.approvals || []) showApproval(approval);
-          if (status.status === "done") {
-            if (status.kind === "desktop" && status.result?.action === "screen_capture") {
-              showScreen(status.result);
-            } else if (status.kind === "desktop" && !state.liveView) {
-              captureDesktop();
-            } else if (status.result?.reply && output) {
-              renderAssistantMessage(output, status.result.reply);
-            }
-            if (onDone) onDone(status.result);
-            break;
-          }
-          if (status.status === "error") {
-            if (output) {
-              output.classList.add("error");
-              output.textContent = status.error || "The request failed.";
-            } else toast(status.error || "The desktop action failed.");
-            break;
-          }
-          if (status.status === "cancelled") {
-            if (output) output.textContent = "Request stopped.";
-            break;
-          }
-        } catch (error) {
-          state.queueMessages.delete(id);
-          renderQueueNote();
-          if (output) {
-            output.classList.add("error");
-            output.textContent = error.message;
-          } else toast(error.message);
-          break;
-        }
-        await new Promise(resolve => setTimeout(resolve, 900));
-      }
-      state.activePolls.delete(id);
-    }
+                            function renderAssistantMessage(target, text) {
+                                target.dataset.content = text;
+                                target.replaceChildren();
+                                target.classList.add("markdown-body");
+                                appendMarkdownBlocks(target, text);
+                            }
 
-    async function sendMessage(text) {
-      state.agentCode = $("agentCode").value;
-      const agent = state.mode === "agent";
-      const authenticated = agent || state.modelsUnlocked || !PUBLIC_MODELS.includes(state.model);
-      const history = Array.from($("chat").querySelectorAll(".message"))
-        .filter(el => el.dataset.role && !el.classList.contains("error"))
-        .slice(-30)
-        .map(el => ({role: el.dataset.role, content: el.dataset.content || el.textContent}));
-      const requestBody = {mode: state.mode, model: state.model, history, text};
-      if (state.modelsUnlocked) {
-        requestBody.context = state.context;
-        requestBody.temperature = state.temperature;
-      }
-      const user = addMessage("user", text);
-      user.dataset.role = "user";
-      user.dataset.content = text;
-      const output = addMessage("assistant", "");
-      output.dataset.role = "assistant";
-      try {
-        const result = await api("/api/requests", {
-          method: "POST",
-          agent: authenticated,
-          body: JSON.stringify(requestBody)
-        });
-        if (result.message) state.queueMessages.set(result.request_id, result.message);
-        renderQueueNote();
-        pollRequest(result.request_id, authenticated, output);
-      } catch (error) {
-        output.classList.add("error");
-        output.textContent = error.message;
-      }
-    }
+                            async function init() {
+                              try {
+                                const clientId = getBrowserId();
+                                if (!state.sessionId) {
+                                  const session = await api("/api/session", {
+                                    method: "POST",
+                                    body: JSON.stringify({client_id: clientId})
+                                  });
+                                  state.sessionId = session.session_id;
+                                  sessionStorage.setItem("localagent-session", state.sessionId);
+                                }
+                                const health = await api("/api/health");
+                                if (health.model !== MODEL) throw new Error("The home PC backend is not configured for the fixed model.");
+                                setPublicModelOptions(health.public_models);
+                                $("statusText").textContent = health.agent_enabled ? "Home PC online" : "Agent code not configured";
+                                $("sideStatus").textContent = health.agent_enabled
+                                  ? "Backend ready · Qwen starts on request"
+                                  : "Backend ready · agent code unavailable";
+                                $("statusDot").classList.add("online");
+                                if (state.conversationId) {
+                                  try {
+                                    await openConversation(state.conversationId);
+                                  } catch (_error) {
+                                    setConversationId("");
+                                  }
+                                }
+                              } catch (error) {
+                                $("statusText").textContent = location.protocol === "file:"
+                                  ? "Open configured website"
+                                  : "Home PC unavailable";
+                                $("sideStatus").textContent = error.message;
+                              }
+                            }
 
-    async function desktopAction(action, argumentsObject = {}) {
-      if (state.mode !== "agent") {
-        setMode("agent");
-        $("agentCode").focus();
-        toast("Switch to Agent mode to control the home PC.");
-        return;
-      }
-      state.agentCode = $("agentCode").value;
-      if (!state.agentCode) {
-        setMode("agent");
-        $("agentCode").focus();
-        toast("Enter your agent code to access the home PC.");
-        return;
-      }
-      try {
-        const result = await api("/api/desktop", {
-          method: "POST",
-          agent: true,
-          body: JSON.stringify({action, arguments: argumentsObject})
-        });
-        if (result.message) toast(result.message);
-        pollRequest(result.request_id, true, null);
-      } catch (error) {
-        toast(error.message);
-      }
-    }
+                            function addMessage(role, text, isError = false) {
+                              $("welcome")?.remove();
+                              const el = document.createElement("div");
+                              el.className = "message " + role + (isError ? " error" : "");
+                              if (role === "assistant" && !isError) renderAssistantMessage(el, text);
+                              else el.textContent = text;
+                              $("chat").appendChild(el);
+                              el.scrollIntoView({block: "nearest", behavior: "smooth"});
+                              return el;
+                            }
 
-    function isRemoteDesktopFullscreen() {
-      return state.modelsUnlocked
-        && document.fullscreenElement === $("screenFrame");
-    }
+                            function setMode(mode) {
+                              state.mode = mode;
+                              if (mode === "chat") stopLiveView();
+                              $("chatMode").classList.toggle("active", mode === "chat");
+                              $("agentMode").classList.toggle("active", mode === "agent");
+                              $("agentCodeWrap").classList.toggle("visible", mode === "agent");
+                              $("prompt").placeholder = mode === "agent" ? "Tell the agent what you want done" : "Message LocalAgent";
+                            }
 
-    function enqueueFullscreenInput(action, argumentsObject) {
-      const last = state.fullscreenInputQueue[state.fullscreenInputQueue.length - 1];
-      if (action === "move_mouse" && last?.action === "move_mouse") {
-        last.arguments = argumentsObject;
-      } else if (
-        action === "keyboard_type"
-        && last?.action === "keyboard_type"
-        && last.arguments.text.length + argumentsObject.text.length <= 1000
-      ) {
-        last.arguments.text += argumentsObject.text;
-      } else {
-        state.fullscreenInputQueue.push({action, arguments: argumentsObject});
-      }
-      if (!state.fullscreenInputTimer && !state.fullscreenInputBusy) {
-        const immediate = ["key_down", "key_up", "mouse_button_down", "mouse_button_up"].includes(action);
-        state.fullscreenInputTimer = setTimeout(flushFullscreenInputs, immediate ? 0 : 25);
-      }
-    }
+                            function updateCursor(x, y, width, height) {
+                              const image = $("screen");
+                              const marker = $("cursorMarker");
+                              if (!image.classList.contains("ready") || !width || !height) return;
+                              const imageRect = image.getBoundingClientRect();
+                              const frameRect = $("screenFrame").getBoundingClientRect();
+                              const scale = Math.min(imageRect.width / width, imageRect.height / height);
+                              const drawnWidth = width * scale;
+                              const drawnHeight = height * scale;
+                              const left = imageRect.left - frameRect.left + (imageRect.width - drawnWidth) / 2 + x * scale;
+                              const top = imageRect.top - frameRect.top + (imageRect.height - drawnHeight) / 2 + y * scale;
+                              marker.style.left = left + "px";
+                              marker.style.top = top + "px";
+                              marker.style.display = "block";
+                            }
 
-    async function flushFullscreenInputs() {
-      state.fullscreenInputTimer = null;
-      if (state.fullscreenInputBusy || !state.fullscreenInputQueue.length) return;
-      const events = state.fullscreenInputQueue.splice(0, 32);
-      state.fullscreenInputBusy = true;
-      try {
-        await api("/api/desktop/input", {
-          method: "POST",
-          agent: true,
-          body: JSON.stringify({events})
-        });
-      } catch (error) {
-        toast(error.message);
-      } finally {
-        state.fullscreenInputBusy = false;
-        if (state.fullscreenInputQueue.length && !state.fullscreenInputTimer) {
-          state.fullscreenInputTimer = setTimeout(flushFullscreenInputs, 0);
-        }
-      }
-    }
+                            async function pollRequest(id, agent, output, onDone) {
+                              if (state.activePolls.has(id)) return;
+                              state.activePolls.add(id);
+                              while (true) {
+                                try {
+                                  const status = await api("/api/requests/" + encodeURIComponent(id), {agent});
+                                  if (status.status === "queued") state.queueMessages.set(id, status.message);
+                                  else state.queueMessages.delete(id);
+                                  renderQueueNote();
+                                  if (status.partial && output && status.kind !== "desktop") renderAssistantMessage(output, status.partial);
+                                  for (const approval of status.approvals || []) showApproval(approval);
+                                  if (status.status === "done") {
+                                    if (status.kind === "desktop" && status.result?.action === "screen_capture") {
+                                      showScreen(status.result);
+                                    } else if (status.kind === "desktop" && !state.liveView) {
+                                      captureDesktop();
+                                    } else if (status.result?.reply && output) {
+                                      renderAssistantMessage(output, status.result.reply);
+                                    }
+                                    if (onDone) onDone(status.result);
+                                    break;
+                                  }
+                                  if (status.status === "error") {
+                                    if (output) {
+                                      output.classList.add("error");
+                                      output.textContent = status.error || "The request failed.";
+                                    } else toast(status.error || "The desktop action failed.");
+                                    break;
+                                  }
+                                  if (status.status === "cancelled") {
+                                    if (output) output.textContent = "Request stopped.";
+                                    break;
+                                  }
+                                } catch (error) {
+                                  state.queueMessages.delete(id);
+                                  renderQueueNote();
+                                  if (output) {
+                                    output.classList.add("error");
+                                    output.textContent = error.message;
+                                  } else toast(error.message);
+                                  break;
+                                }
+                                await new Promise(resolve => setTimeout(resolve, 900));
+                              }
+                              state.activePolls.delete(id);
+                            }
 
-    function desktopCoordinatesAt(clientX, clientY) {
-      if (!state.cursorScreen) return null;
-      const image = $("screen");
-      const rect = image.getBoundingClientRect();
-      const {width, height} = state.cursorScreen;
-      const scale = Math.min(rect.width / width, rect.height / height);
-      const drawnWidth = width * scale, drawnHeight = height * scale;
-      const offsetX = (rect.width - drawnWidth) / 2, offsetY = (rect.height - drawnHeight) / 2;
-      const previewX = Math.max(0, Math.min(width - 1, Math.round((clientX - rect.left - offsetX) / scale)));
-      const previewY = Math.max(0, Math.min(height - 1, Math.round((clientY - rect.top - offsetY) / scale)));
-      return {
-        previewX,
-        previewY,
-        x: state.cursorScreen.screenLeft
-          + Math.round(previewX * (state.cursorScreen.screenWidth - 1) / Math.max(1, width - 1)),
-        y: state.cursorScreen.screenTop
-          + Math.round(previewY * (state.cursorScreen.screenHeight - 1) / Math.max(1, height - 1))
-      };
-    }
+                            async function sendMessage(text) {
+                              if (state.readOnlyConversation) {
+                                toast("Owner-wide history is read-only. Start a new chat to send a message.");
+                                return;
+                              }
+                              state.agentCode = $("agentCode").value;
+                              const agent = state.mode === "agent";
+                              const authenticated = agent || state.modelsUnlocked || !PUBLIC_MODELS.includes(state.model);
+                              const createdConversation = !state.conversationId;
+                              if (createdConversation) setConversationId(newLocalId());
+                              const history = Array.from($("chat").querySelectorAll(".message"))
+                                .filter(el => el.dataset.role && !el.classList.contains("error"))
+                                .slice(-30)
+                                .map(el => ({role: el.dataset.role, content: el.dataset.content || el.textContent}));
+                              const requestBody = {
+                                mode: state.mode,
+                                model: state.model,
+                                history,
+                                text,
+                                conversation_id: state.conversationId
+                              };
+                              if (state.modelsUnlocked) {
+                                requestBody.context = state.context;
+                                requestBody.temperature = state.temperature;
+                              }
+                              const user = addMessage("user", text);
+                              user.dataset.role = "user";
+                              user.dataset.content = text;
+                              const output = addMessage("assistant", "");
+                              output.dataset.role = "assistant";
+                              try {
+                                const result = await api("/api/requests", {
+                                  method: "POST",
+                                  agent: authenticated,
+                                  body: JSON.stringify(requestBody)
+                                });
+                                if (result.conversation_id) setConversationId(result.conversation_id);
+                                if (result.message) state.queueMessages.set(result.request_id, result.message);
+                                renderQueueNote();
+                                pollRequest(result.request_id, authenticated, output);
+                              } catch (error) {
+                                output.classList.add("error");
+                                output.textContent = error.message;
+                                if (createdConversation) setConversationId("");
+                              }
+                            }
 
-    function mouseButtonName(button) {
-      return ["left", "middle", "right"][button] || "left";
-    }
+                            async function loadHistory() {
+                              state.agentCode = $("agentCode").value;
+                              const result = await api("/api/conversations", {
+                                agent: state.historyAll
+                              });
+                              $("historyTitle").textContent = state.historyAll
+                                ? "All users' chat history"
+                                : "Chat history";
+                              $("viewAllHistory").textContent = state.historyAll
+                                ? "View my history"
+                                : "View all users";
+                              const list = $("historyList");
+                              list.replaceChildren();
+                              if (!result.conversations.length) {
+                                const empty = document.createElement("div");
+                                empty.className = "history-empty";
+                                empty.textContent = state.historyAll
+                                  ? "No conversations have been saved yet."
+                                  : "Your saved conversations will appear here.";
+                                list.appendChild(empty);
+                                return;
+                              }
+                              result.conversations.forEach(conversation => {
+                                const button = document.createElement("button");
+                                button.type = "button";
+                                button.className = "history-item";
+                                const title = document.createElement("strong");
+                                title.textContent = conversation.title || "New chat";
+                                const details = document.createElement("span");
+                                const owner = state.historyAll ? " · Browser " + conversation.client : "";
+                                details.textContent = conversation.model + " · "
+                                  + conversation.message_count + " messages" + owner + " · "
+                                  + new Date(conversation.updated_at * 1000).toLocaleString();
+                                const preview = document.createElement("span");
+                                preview.textContent = conversation.last_message;
+                                button.append(title, details, preview);
+                                button.addEventListener("click", async () => {
+                                  try {
+                                    await openConversation(conversation.id);
+                                    $("historyDialog").close();
+                                  } catch (error) {
+                                    toast(error.message);
+                                  }
+                                });
+                                list.appendChild(button);
+                              });
+                            }
 
-    function desktopPointAt(clientX, clientY) {
-      const point = desktopCoordinatesAt(clientX, clientY);
-      if (point) {
-        updateCursor(point.previewX, point.previewY, state.cursorScreen.width, state.cursorScreen.height);
-      }
-      return point;
-    }
+                            async function openConversation(id) {
+                              state.agentCode = $("agentCode").value;
+                              const conversation = await api(
+                                "/api/conversations/" + encodeURIComponent(id),
+                                {agent: state.historyAll}
+                              );
+                              $("chat").replaceChildren();
+                              conversation.messages.forEach(message => {
+                                const element = addMessage(message.role, message.content);
+                                element.dataset.role = message.role;
+                                element.dataset.content = message.content;
+                              });
+                              if (!conversation.messages.length) {
+                                $("chat").innerHTML = '<div class="welcome" id="welcome"><h1>What can I help with?</h1><p>This conversation has no messages yet.</p></div>';
+                              }
+                              setConversationId(conversation.id);
+                              state.readOnlyConversation = state.historyAll;
+                              if (PUBLIC_MODELS.includes(conversation.model)) {
+                                state.model = conversation.model;
+                                $("modelSelect").value = state.model;
+                                updateModelLabel();
+                              }
+                              renderQueueNote();
+                            }
 
-    function finishDesktopPointer(clientX, clientY, pointerId) {
-      if (!state.pointerStart || !state.cursorScreen) return;
-      if (pointerId !== undefined && state.pointerStart.pointerId !== pointerId) return;
-      const end = desktopPointAt(clientX, clientY);
-      if (!end) return;
-      const pointer = state.pointerStart;
-      state.pointerStart = null;
-      state.pointerLast = null;
-      enqueueFullscreenInput("mouse_button_up", {
-        x: end.x,
-        y: end.y,
-        button: mouseButtonName(pointer.button)
-      });
-    }
+                            async function desktopAction(action, argumentsObject = {}) {
+                              if (state.mode !== "agent") {
+                                setMode("agent");
+                                $("agentCode").focus();
+                                toast("Switch to Agent mode to control the home PC.");
+                                return;
+                              }
+                              state.agentCode = $("agentCode").value;
+                              if (!state.agentCode) {
+                                setMode("agent");
+                                $("agentCode").focus();
+                                toast("Enter your agent code to access the home PC.");
+                                return;
+                              }
+                              try {
+                                const result = await api("/api/desktop", {
+                                  method: "POST",
+                                  agent: true,
+                                  body: JSON.stringify({action, arguments: argumentsObject})
+                                });
+                                if (result.message) toast(result.message);
+                                pollRequest(result.request_id, true, null);
+                              } catch (error) {
+                                toast(error.message);
+                              }
+                            }
 
-    function releaseFullscreenMouse() {
-      const pointer = state.pointerStart;
-      if (!pointer) return;
-      const location = state.pointerLast || {x: pointer.x, y: pointer.y};
-      const point = desktopPointAt(location.x, location.y);
-      state.pointerStart = null;
-      state.pointerLast = null;
-      if (point) {
-        enqueueFullscreenInput("mouse_button_up", {
-          x: point.x,
-          y: point.y,
-          button: mouseButtonName(pointer.button)
-        });
-      }
-    }
+                            function isRemoteDesktopFullscreen() {
+                              return state.modelsUnlocked
+                                && document.fullscreenElement === $("screenFrame");
+                            }
 
-    function fullscreenKeyName(event) {
-      const keys = {
-        Control: "ctrl",
-        Alt: "alt",
-        Shift: "shift",
-        Meta: "win",
-        " ": "space",
-        ArrowLeft: "left",
-        ArrowRight: "right",
-        ArrowUp: "up",
-        ArrowDown: "down",
-        PageUp: "pageup",
-        PageDown: "pagedown",
-        Escape: "escape",
-        Enter: "enter",
-        Backspace: "backspace",
-        Delete: "delete",
-        Insert: "insert",
-        Home: "home",
-        End: "end"
-      };
-      if (keys[event.key]) return keys[event.key];
-      if (/^[a-z0-9]$/i.test(event.key)) return event.key.toLowerCase();
-      if (/^F([1-9]|1[0-9]|2[0-4])$/i.test(event.key)) return event.key.toLowerCase();
-      return null;
-    }
+                            function enqueueFullscreenInput(action, argumentsObject) {
+                              const last = state.fullscreenInputQueue[state.fullscreenInputQueue.length - 1];
+                              if (action === "move_mouse" && last?.action === "move_mouse") {
+                                last.arguments = argumentsObject;
+                              } else if (
+                                action === "keyboard_type"
+                                && last?.action === "keyboard_type"
+                                && last.arguments.text.length + argumentsObject.text.length <= 1000
+                              ) {
+                                last.arguments.text += argumentsObject.text;
+                              } else {
+                                state.fullscreenInputQueue.push({action, arguments: argumentsObject});
+                              }
+                              if (!state.fullscreenInputTimer && !state.fullscreenInputBusy) {
+                                const immediate = ["key_down", "key_up", "mouse_button_down", "mouse_button_up"].includes(action);
+                                state.fullscreenInputTimer = setTimeout(flushFullscreenInputs, immediate ? 0 : 25);
+                              }
+                            }
 
-    function releaseFullscreenKeys() {
-      for (const [code, key] of state.fullscreenHeldKeys) {
-        enqueueFullscreenInput("key_up", {key});
-        state.fullscreenHeldKeys.delete(code);
-      }
-    }
+                            async function flushFullscreenInputs() {
+                              state.fullscreenInputTimer = null;
+                              if (state.fullscreenInputBusy || !state.fullscreenInputQueue.length) return;
+                              const events = state.fullscreenInputQueue.splice(0, 32);
+                              state.fullscreenInputBusy = true;
+                              try {
+                                await api("/api/desktop/input", {
+                                  method: "POST",
+                                  agent: true,
+                                  body: JSON.stringify({events})
+                                });
+                              } catch (error) {
+                                toast(error.message);
+                              } finally {
+                                state.fullscreenInputBusy = false;
+                                if (state.fullscreenInputQueue.length && !state.fullscreenInputTimer) {
+                                  state.fullscreenInputTimer = setTimeout(flushFullscreenInputs, 0);
+                                }
+                              }
+                            }
 
-    function forwardFullscreenKey(event) {
-      if (!isRemoteDesktopFullscreen()) return;
-      event.preventDefault();
-      if (event.isComposing || event.key === "Dead" || event.key === "Unidentified") return;
+                            function desktopCoordinatesAt(clientX, clientY) {
+                              if (!state.cursorScreen) return null;
+                              const image = $("screen");
+                              const rect = image.getBoundingClientRect();
+                              const {width, height} = state.cursorScreen;
+                              const scale = Math.min(rect.width / width, rect.height / height);
+                              const drawnWidth = width * scale, drawnHeight = height * scale;
+                              const offsetX = (rect.width - drawnWidth) / 2, offsetY = (rect.height - drawnHeight) / 2;
+                              const previewX = Math.max(0, Math.min(width - 1, Math.round((clientX - rect.left - offsetX) / scale)));
+                              const previewY = Math.max(0, Math.min(height - 1, Math.round((clientY - rect.top - offsetY) / scale)));
+                              return {
+                                previewX,
+                                previewY,
+                                x: state.cursorScreen.screenLeft
+                                  + Math.round(previewX * (state.cursorScreen.screenWidth - 1) / Math.max(1, width - 1)),
+                                y: state.cursorScreen.screenTop
+                                  + Math.round(previewY * (state.cursorScreen.screenHeight - 1) / Math.max(1, height - 1))
+                              };
+                            }
 
-      const key = fullscreenKeyName(event);
-      if (!key) {
-        if (event.key.length === 1 && !event.ctrlKey && !event.altKey && !event.metaKey) {
-          enqueueFullscreenInput("keyboard_type", {text: event.key});
-        } else if (event.key.length === 1 && event.getModifierState("AltGraph")) {
-          enqueueFullscreenInput("keyboard_type", {text: event.key});
-        }
-        return;
-      }
-      if (event.ctrlKey && event.altKey && key === "delete") {
-        toast("Ctrl+Alt+Delete is reserved by Windows and cannot be sent.");
-        return;
-      }
-      if (key === "escape") {
-        if (event.repeat) return;
-        enqueueFullscreenInput("key_press", {key});
-        document.exitFullscreen().catch(error => {
-          toast("Could not leave full screen: " + error.message);
-        });
-        return;
-      }
-      const code = event.code || key;
-      if (event.repeat || state.fullscreenHeldKeys.has(code)) return;
-      state.fullscreenHeldKeys.set(code, key);
-      enqueueFullscreenInput("key_down", {key});
-    }
+                            function mouseButtonName(button) {
+                              return ["left", "middle", "right"][button] || "left";
+                            }
 
-    function releaseFullscreenKey(event) {
-      if (!isRemoteDesktopFullscreen()) return;
-      const code = event.code || fullscreenKeyName(event);
-      const key = state.fullscreenHeldKeys.get(code);
-      if (!key) return;
-      event.preventDefault();
-      state.fullscreenHeldKeys.delete(code);
-      enqueueFullscreenInput("key_up", {key});
-    }
+                            function desktopPointAt(clientX, clientY) {
+                              const point = desktopCoordinatesAt(clientX, clientY);
+                              if (point) {
+                                updateCursor(point.previewX, point.previewY, state.cursorScreen.width, state.cursorScreen.height);
+                              }
+                              return point;
+                            }
 
-    async function captureDesktop() {
-      const captureStarted = performance.now();
-      if (state.mode !== "agent") {
-        setMode("agent");
-        $("agentCode").focus();
-        if (state.liveView) stopLiveView();
-        toast("Switch to Agent mode to view the home PC.");
-        return;
-      }
-      state.agentCode = $("agentCode").value;
-      if (!state.agentCode) {
-        setMode("agent");
-        $("agentCode").focus();
-        if (state.liveView) stopLiveView();
-        toast("Enter your agent code to view the home PC.");
-        return;
-      }
-      try {
-        const capture = await api(
-          "/api/desktop/capture?fps=" + encodeURIComponent(state.liveFps)
-            + "&format=jpeg&size=" + encodeURIComponent(state.previewSize),
-          {
-            method: "GET",
-            agent: true
-          }
-        );
-        showScreen(capture);
-      } catch (error) {
-        if (state.liveView) stopLiveView();
-        toast(error.message);
-      } finally {
-        if (state.liveView) {
-          const delay = Math.max(0, 1000 / state.liveFps - (performance.now() - captureStarted));
-          state.liveTimer = setTimeout(captureDesktop, delay);
-        }
-      }
-    }
+                            function finishDesktopPointer(clientX, clientY, pointerId) {
+                              if (!state.pointerStart || !state.cursorScreen) return;
+                              if (pointerId !== undefined && state.pointerStart.pointerId !== pointerId) return;
+                              const end = desktopPointAt(clientX, clientY);
+                              if (!end) return;
+                              const pointer = state.pointerStart;
+                              state.pointerStart = null;
+                              state.pointerLast = null;
+                              enqueueFullscreenInput("mouse_button_up", {
+                                x: end.x,
+                                y: end.y,
+                                button: mouseButtonName(pointer.button)
+                              });
+                            }
 
-    function stopLiveView() {
-      state.liveView = false;
-      if (state.liveTimer) clearTimeout(state.liveTimer);
-      state.liveTimer = null;
-      state.lastFrameAt = null;
-      state.frameIntervals = [];
-      $("liveView").textContent = "Live view";
-      $("liveFpsStatus").textContent = "Live view stopped.";
-    }
+                            function releaseFullscreenMouse() {
+                              const pointer = state.pointerStart;
+                              if (!pointer) return;
+                              const location = state.pointerLast || {x: pointer.x, y: pointer.y};
+                              const point = desktopPointAt(location.x, location.y);
+                              state.pointerStart = null;
+                              state.pointerLast = null;
+                              if (point) {
+                                enqueueFullscreenInput("mouse_button_up", {
+                                  x: point.x,
+                                  y: point.y,
+                                  button: mouseButtonName(pointer.button)
+                                });
+                              }
+                            }
 
-    function toggleLiveView() {
-      if (state.liveView) {
-        stopLiveView();
-        return;
-      }
-      if (state.mode !== "agent") {
-        setMode("agent");
-        $("agentCode").focus();
-        toast("Switch to Agent mode to view the home PC.");
-        return;
-      }
-      state.agentCode = $("agentCode").value;
-      if (!state.agentCode) {
-        setMode("agent");
-        $("agentCode").focus();
-        toast("Enter your agent code to view the home PC.");
-        return;
-      }
-      state.liveView = true;
-      state.lastFrameAt = null;
-      state.frameIntervals = [];
-      $("liveFpsStatus").textContent = "Waiting for first frame…";
-      $("liveView").textContent = "Stop live";
-      captureDesktop();
-    }
+                            function fullscreenKeyName(event) {
+                              const keys = {
+                                Control: "ctrl",
+                                Alt: "alt",
+                                Shift: "shift",
+                                Meta: "win",
+                                " ": "space",
+                                ArrowLeft: "left",
+                                ArrowRight: "right",
+                                ArrowUp: "up",
+                                ArrowDown: "down",
+                                PageUp: "pageup",
+                                PageDown: "pagedown",
+                                Escape: "escape",
+                                Enter: "enter",
+                                Backspace: "backspace",
+                                Delete: "delete",
+                                Insert: "insert",
+                                Home: "home",
+                                End: "end"
+                              };
+                              if (keys[event.key]) return keys[event.key];
+                              if (/^[a-z0-9]$/i.test(event.key)) return event.key.toLowerCase();
+                              if (/^F([1-9]|1[0-9]|2[0-4])$/i.test(event.key)) return event.key.toLowerCase();
+                              return null;
+                            }
 
-    function recordLiveFrame() {
-      if (!state.liveView) return;
-      const now = performance.now();
-      if (state.lastFrameAt !== null) {
-        state.frameIntervals.push(now - state.lastFrameAt);
-        if (state.frameIntervals.length > 10) state.frameIntervals.shift();
-        const averageInterval = state.frameIntervals.reduce((sum, interval) => sum + interval, 0)
-          / state.frameIntervals.length;
-        $("liveFpsStatus").textContent = "Actual: "
-          + (1000 / averageInterval).toFixed(1) + " FPS · "
-          + state.liveFps + " FPS target";
-      }
-      state.lastFrameAt = now;
-    }
+                            function releaseFullscreenKeys() {
+                              for (const [code, key] of state.fullscreenHeldKeys) {
+                                enqueueFullscreenInput("key_up", {key});
+                                state.fullscreenHeldKeys.delete(code);
+                              }
+                            }
 
-    function showScreen(capture) {
-      const image = $("screen");
-      if (capture.blob) {
-        const previousUrl = state.screenObjectUrl;
-        const currentUrl = URL.createObjectURL(capture.blob);
-        state.screenObjectUrl = currentUrl;
-        image.src = currentUrl;
-        image.decode().then(() => {
-          if (previousUrl) URL.revokeObjectURL(previousUrl);
-          recordLiveFrame();
-        }).catch(() => {
-          if (previousUrl) URL.revokeObjectURL(previousUrl);
-          if (state.screenObjectUrl === currentUrl) {
-            URL.revokeObjectURL(currentUrl);
-            state.screenObjectUrl = null;
-            toast("Could not decode the desktop preview frame.");
-          }
-        });
-      } else {
-        if (state.screenObjectUrl) URL.revokeObjectURL(state.screenObjectUrl);
-        state.screenObjectUrl = null;
-        image.src = "data:image/jpeg;base64," + capture.image_base64;
-      }
-      image.classList.add("ready");
-      $("screenEmpty").style.display = "none";
-      state.cursorScreen = {
-        width: capture.width,
-        height: capture.height,
-        screenLeft: capture.screen_left || 0,
-        screenTop: capture.screen_top || 0,
-        screenWidth: capture.screen_width || capture.width,
-        screenHeight: capture.screen_height || capture.height
-      };
-      if (capture.cursor_x !== undefined) updateCursor(capture.cursor_x, capture.cursor_y, capture.width, capture.height);
-    }
+                            function forwardFullscreenKey(event) {
+                              if (!isRemoteDesktopFullscreen()) return;
+                              event.preventDefault();
+                              if (event.isComposing || event.key === "Dead" || event.key === "Unidentified") return;
 
-    function showApproval(item) {
-      if (state.pendingApprovals.has(item.id)) return;
-      state.pendingApprovals.add(item.id);
-      state.approvalQueue.push(item);
-      renderNextApproval();
-    }
+                              const key = fullscreenKeyName(event);
+                              if (!key) {
+                                if (event.key.length === 1 && !event.ctrlKey && !event.altKey && !event.metaKey) {
+                                  enqueueFullscreenInput("keyboard_type", {text: event.key});
+                                } else if (event.key.length === 1 && event.getModifierState("AltGraph")) {
+                                  enqueueFullscreenInput("keyboard_type", {text: event.key});
+                                }
+                                return;
+                              }
+                              if (event.ctrlKey && event.altKey && key === "delete") {
+                                toast("Ctrl+Alt+Delete is reserved by Windows and cannot be sent.");
+                                return;
+                              }
+                              if (key === "escape") {
+                                if (event.repeat) return;
+                                enqueueFullscreenInput("key_press", {key});
+                                document.exitFullscreen().catch(error => {
+                                  toast("Could not leave full screen: " + error.message);
+                                });
+                                return;
+                              }
+                              const code = event.code || key;
+                              if (event.repeat || state.fullscreenHeldKeys.has(code)) return;
+                              state.fullscreenHeldKeys.set(code, key);
+                              enqueueFullscreenInput("key_down", {key});
+                            }
 
-    function renderNextApproval() {
-      if (state.activeApproval || !state.approvalQueue.length) return;
-      const item = state.approvalQueue.shift();
-      state.activeApproval = item.id;
-      $("approvalSummary").textContent = item.action + " · " + item.target;
-      $("approvalPreview").textContent = item.preview;
-      $("approvalBackdrop").classList.add("visible");
-      $("allowApproval").onclick = () => resolveApproval(item.id, true);
-      $("denyApproval").onclick = () => resolveApproval(item.id, false);
-    }
+                            function releaseFullscreenKey(event) {
+                              if (!isRemoteDesktopFullscreen()) return;
+                              const code = event.code || fullscreenKeyName(event);
+                              const key = state.fullscreenHeldKeys.get(code);
+                              if (!key) return;
+                              event.preventDefault();
+                              state.fullscreenHeldKeys.delete(code);
+                              enqueueFullscreenInput("key_up", {key});
+                            }
 
-    async function resolveApproval(id, approved) {
-      try {
-        await api("/api/approvals/" + encodeURIComponent(id), {
-          method: "POST", agent: true, body: JSON.stringify({approved})
-        });
-      } catch (error) {
-        toast(error.message);
-      }
-      state.pendingApprovals.delete(id);
-      state.activeApproval = null;
-      $("approvalBackdrop").classList.remove("visible");
-      renderNextApproval();
-    }
+                            async function captureDesktop() {
+                              const captureStarted = performance.now();
+                              if (state.mode !== "agent") {
+                                setMode("agent");
+                                $("agentCode").focus();
+                                if (state.liveView) stopLiveView();
+                                toast("Switch to Agent mode to view the home PC.");
+                                return;
+                              }
+                              state.agentCode = $("agentCode").value;
+                              if (!state.agentCode) {
+                                setMode("agent");
+                                $("agentCode").focus();
+                                if (state.liveView) stopLiveView();
+                                toast("Enter your agent code to view the home PC.");
+                                return;
+                              }
+                              try {
+                                const capture = await api(
+                                  "/api/desktop/capture?fps=" + encodeURIComponent(state.liveFps)
+                                    + "&format=jpeg&size=" + encodeURIComponent(state.previewSize),
+                                  {
+                                    method: "GET",
+                                    agent: true
+                                  }
+                                );
+                                showScreen(capture);
+                              } catch (error) {
+                                if (state.liveView) stopLiveView();
+                                toast(error.message);
+                              } finally {
+                                if (state.liveView) {
+                                  const delay = Math.max(0, 1000 / state.liveFps - (performance.now() - captureStarted));
+                                  state.liveTimer = setTimeout(captureDesktop, delay);
+                                }
+                              }
+                            }
 
-    $("composer").addEventListener("submit", event => {
-      event.preventDefault();
-      const text = $("prompt").value.trim();
-      if (!text) return;
-      $("prompt").value = "";
-      $("prompt").style.height = "auto";
-      sendMessage(text);
-    });
-    $("prompt").addEventListener("input", () => {
-      $("prompt").style.height = "auto";
-      $("prompt").style.height = Math.min($("prompt").scrollHeight, 180) + "px";
-    });
-    $("prompt").addEventListener("keydown", event => {
-      if (event.key === "Enter" && !event.shiftKey) {
-        event.preventDefault();
-        $("composer").requestSubmit();
-      }
-    });
-    $("chatMode").addEventListener("click", () => setMode("chat"));
-    $("agentMode").addEventListener("click", () => setMode("agent"));
-    $("unlockDesktop").addEventListener("click", () => {
-      setMode("agent");
-      $("agentCode").focus();
-    });
-    $("agentCode").addEventListener("input", () => {
-      state.agentCode = $("agentCode").value;
-      if (state.modelsUnlocked) {
-        state.modelsUnlocked = false;
-        $("refreshModels").hidden = true;
-        setPublicModelOptions();
-        if (document.fullscreenElement === $("screenFrame")) {
-          document.exitFullscreen();
-        }
-      }
-      updateLockedFeatures();
-    });
-    $("loadModels").addEventListener("click", loadModels);
-    $("refreshModels").addEventListener("click", loadModels);
-    $("modelSelect").addEventListener("change", () => {
-      state.model = $("modelSelect").value;
-      updateModelLabel();
-    });
-    $("contextSize").addEventListener("change", () => {
-      state.context = Number($("contextSize").value);
-      localStorage.setItem("localagent-context", String(state.context));
-    });
-    $("temperature").addEventListener("input", () => {
-      state.temperature = Number($("temperature").value);
-      $("temperatureValue").value = state.temperature.toFixed(1);
-      localStorage.setItem("localagent-temperature", String(state.temperature));
-    });
-    $("newChat").addEventListener("click", () => {
-      $("chat").innerHTML = '<div class="welcome" id="welcome"><h1>What can I help with?</h1><p>Your AI runs on your home PC. Ask a regular question, or unlock Agent mode for desktop tools.</p></div>';
-      renderQueueNote();
-    });
-    $("capture").addEventListener("click", captureDesktop);
-    $("liveView").addEventListener("click", toggleLiveView);
-    $("liveFps").addEventListener("input", () => {
-      state.liveFps = Math.max(1, Math.min(30, Number($("liveFps").value) || 2));
-      $("liveFpsValue").value = state.liveFps + " FPS";
-      if (state.liveView && state.liveTimer) {
-        clearTimeout(state.liveTimer);
-        state.liveTimer = setTimeout(captureDesktop, 0);
-      }
-      localStorage.setItem("localagent-live-fps", String(state.liveFps));
-    });
-    $("previewSize").addEventListener("change", () => {
-      state.previewSize = $("previewSize").value;
-      localStorage.setItem("localagent-preview-size", state.previewSize);
-      if (state.liveView && state.liveTimer) {
-        clearTimeout(state.liveTimer);
-        state.liveTimer = setTimeout(captureDesktop, 0);
-      }
-    });
-    $("fullscreen").addEventListener("click", async () => {
-      try {
-        if (!document.fullscreenElement) {
-          await $("screenFrame").requestFullscreen();
-          $("screenFrame").focus({preventScroll: true});
-        }
-        else await document.exitFullscreen();
-      } catch (error) { toast("Full screen is unavailable: " + error.message); }
-    });
-    $("screen").addEventListener("pointerdown", event => {
-      if (!$("screen").classList.contains("ready") || event.button > 2 || state.pointerStart) return;
-      const point = desktopPointAt(event.clientX, event.clientY);
-      if (!point) return;
-      event.preventDefault();
-      event.currentTarget.setPointerCapture(event.pointerId);
-      state.pointerStart = {
-        x: event.clientX,
-        y: event.clientY,
-        pointerId: event.pointerId,
-        button: event.button
-      };
-      state.pointerLast = {x: event.clientX, y: event.clientY};
-      if (isRemoteDesktopFullscreen()) $("screenFrame").focus({preventScroll: true});
-      enqueueFullscreenInput("mouse_button_down", {
-        x: point.x,
-        y: point.y,
-        button: mouseButtonName(event.button)
-      });
-    });
-    $("screen").addEventListener("lostpointercapture", event => {
-      if (state.pointerStart?.pointerId === event.pointerId) releaseFullscreenMouse();
-    });
-    document.addEventListener("pointermove", event => {
-      if (!state.cursorScreen) return;
-      const pointer = state.pointerStart;
-      if (pointer && pointer.pointerId === event.pointerId) {
-        state.pointerLast = {x: event.clientX, y: event.clientY};
-      }
-      const point = desktopPointAt(event.clientX, event.clientY);
-      if (!point) return;
-      if (pointer && pointer.pointerId === event.pointerId) {
-        const now = performance.now();
-        if (now - state.lastMouseMoveAt < 25) return;
-        state.lastMouseMoveAt = now;
-        enqueueFullscreenInput("move_mouse", {x: point.x, y: point.y});
-        return;
-      }
-      if (!isRemoteDesktopFullscreen()) return;
-      const now = performance.now();
-      if (now - state.lastMouseMoveAt < 60) return;
-      state.lastMouseMoveAt = now;
-      enqueueFullscreenInput("move_mouse", {x: point.x, y: point.y});
-    });
-    document.addEventListener("pointerup", event => {
-      finishDesktopPointer(event.clientX, event.clientY, event.pointerId);
-    });
-    document.addEventListener("pointercancel", event => {
-      if (state.pointerStart && state.pointerStart.pointerId === event.pointerId) {
-        releaseFullscreenMouse();
-      }
-    });
-    $("screenFrame").addEventListener("wheel", event => {
-      if (!isRemoteDesktopFullscreen()) return;
-      event.preventDefault();
-      const point = desktopCoordinatesAt(event.clientX, event.clientY);
-      if (!point) return;
-      const multiplier = event.deltaMode === 1 ? 40 : event.deltaMode === 2 ? 600 : 1;
-      const delta = Math.max(-1200, Math.min(1200, Math.round(-event.deltaY * multiplier)));
-      if (delta) enqueueFullscreenInput("mouse_scroll", {x: point.x, y: point.y, delta});
-    }, {passive: false});
-    document.addEventListener("keydown", forwardFullscreenKey, true);
-    document.addEventListener("keyup", releaseFullscreenKey, true);
-    document.addEventListener("fullscreenchange", () => {
-      if (!isRemoteDesktopFullscreen()) {
-        releaseFullscreenKeys();
-        releaseFullscreenMouse();
-      }
-    });
-    document.addEventListener("visibilitychange", () => {
-      if (document.hidden) {
-        releaseFullscreenKeys();
-        releaseFullscreenMouse();
-      }
-    });
-    window.addEventListener("blur", () => {
-      releaseFullscreenKeys();
-      releaseFullscreenMouse();
-    });
-    $("screenFrame").addEventListener("contextmenu", event => {
-      event.preventDefault();
-    });
-    $("typeForm").addEventListener("submit", event => {
-      event.preventDefault();
-      const text = $("typeText").value;
-      if (!text) return;
-      $("typeText").value = "";
-      desktopAction("keyboard_type", {text});
-    });
-    document.querySelectorAll("[data-key]").forEach(button => {
-      button.addEventListener("click", () => desktopAction("key_press", {key: button.dataset.key}));
-    });
-    document.querySelectorAll("[data-modifier]").forEach(button => {
-      button.addEventListener("click", () => {
-        const active = button.classList.toggle("active");
-        button.setAttribute("aria-pressed", String(active));
-      });
-    });
-    const keyOptions = [
-      ["Enter", "enter"], ["Tab", "tab"], ["Escape", "escape"],
-      ["Backspace", "backspace"], ["Delete", "delete"], ["Insert", "insert"],
-      ["Home", "home"], ["End", "end"], ["Page Up", "pageup"],
-      ["Page Down", "pagedown"], ["Space", "space"], ["Left Arrow", "left"],
-      ["Up Arrow", "up"], ["Right Arrow", "right"], ["Down Arrow", "down"],
-      ["Print Screen", "printscreen"], ["Pause", "pause"], ["Caps Lock", "capslock"],
-      ["Num Lock", "numlock"], ["Scroll Lock", "scrolllock"], ["Menu", "menu"],
-      ["Windows", "win"], ["-", "-"], ["=", "="], ["[", "["], ["]", "]"],
-      ["\\", "\\"], [";", ";"], ["'", "'"], [",", ","], [".", "."],
-      ["/", "/"], ["`", "`"]
-    ];
-    for (const letter of "abcdefghijklmnopqrstuvwxyz") keyOptions.push([letter.toUpperCase(), letter]);
-    for (let digit = 0; digit <= 9; digit++) keyOptions.push([String(digit), String(digit)]);
-    for (let functionKey = 1; functionKey <= 24; functionKey++) {
-      keyOptions.push(["F" + functionKey, "f" + functionKey]);
-    }
-    for (let digit = 0; digit <= 9; digit++) keyOptions.push(["Numpad " + digit, "numpad" + digit]);
-    keyOptions.push(
-      ["Numpad Add", "numpadadd"], ["Numpad Subtract", "numpadsubtract"],
-      ["Numpad Multiply", "numpadmultiply"], ["Numpad Divide", "numpaddivide"],
-      ["Numpad Decimal", "numpaddecimal"], ["Numpad Enter", "numpadenter"]
-    );
-    for (const [label, value] of keyOptions) {
-      const option = document.createElement("option");
-      option.value = value;
-      option.textContent = label;
-      $("keySelect").appendChild(option);
-    }
-    $("sendKey").addEventListener("click", () => {
-      const key = $("keySelect").value;
-      if (!key) {
-        toast("Choose a key to send.");
-        return;
-      }
-      const modifiers = Array.from(document.querySelectorAll("[data-modifier].active"))
-        .map(button => button.dataset.modifier);
-      desktopAction("key_press", {key, modifiers});
-    });
+                            function stopLiveView() {
+                              state.liveView = false;
+                              if (state.liveTimer) clearTimeout(state.liveTimer);
+                              state.liveTimer = null;
+                              state.lastFrameAt = null;
+                              state.frameIntervals = [];
+                              $("liveView").textContent = "Live view";
+                              $("liveFpsStatus").textContent = "Live view stopped.";
+                            }
 
-    const savedLiveFps = Number(localStorage.getItem("localagent-live-fps"));
-    if (Number.isInteger(savedLiveFps) && savedLiveFps >= 1 && savedLiveFps <= 30) {
-      state.liveFps = savedLiveFps;
-      $("liveFps").value = String(savedLiveFps);
-    }
-    $("liveFpsValue").value = state.liveFps + " FPS";
-    const savedPreviewSize = localStorage.getItem("localagent-preview-size");
-    if (savedPreviewSize === "auto" || savedPreviewSize === "720p") {
-      state.previewSize = savedPreviewSize;
-    }
-    $("previewSize").value = state.previewSize;
-    const savedContext = Number(localStorage.getItem("localagent-context"));
-    if ([2048, 4096, 8192, 16384, 32768].includes(savedContext)) {
-      state.context = savedContext;
-      $("contextSize").value = String(savedContext);
-    }
-    const savedTemperature = Number(localStorage.getItem("localagent-temperature"));
-    if (Number.isFinite(savedTemperature) && savedTemperature >= 0 && savedTemperature <= 2) {
-      state.temperature = savedTemperature;
-      $("temperature").value = String(savedTemperature);
-    }
-    $("temperatureValue").value = state.temperature.toFixed(1);
-    setPublicModelOptions();
-    updateModelLabel();
-    updateLockedFeatures();
-    init();
-  </script>
-</body>
-</html>
+                            function toggleLiveView() {
+                              if (state.liveView) {
+                                stopLiveView();
+                                return;
+                              }
+                              if (state.mode !== "agent") {
+                                setMode("agent");
+                                $("agentCode").focus();
+                                toast("Switch to Agent mode to view the home PC.");
+                                return;
+                              }
+                              state.agentCode = $("agentCode").value;
+                              if (!state.agentCode) {
+                                setMode("agent");
+                                $("agentCode").focus();
+                                toast("Enter your agent code to view the home PC.");
+                                return;
+                              }
+                              state.liveView = true;
+                              state.lastFrameAt = null;
+                              state.frameIntervals = [];
+                              $("liveFpsStatus").textContent = "Waiting for first frame…";
+                              $("liveView").textContent = "Stop live";
+                              captureDesktop();
+                            }
+
+                            function recordLiveFrame() {
+                              if (!state.liveView) return;
+                              const now = performance.now();
+                              if (state.lastFrameAt !== null) {
+                                state.frameIntervals.push(now - state.lastFrameAt);
+                                if (state.frameIntervals.length > 10) state.frameIntervals.shift();
+                                const averageInterval = state.frameIntervals.reduce((sum, interval) => sum + interval, 0)
+                                  / state.frameIntervals.length;
+                                $("liveFpsStatus").textContent = "Actual: "
+                                  + (1000 / averageInterval).toFixed(1) + " FPS · "
+                                  + state.liveFps + " FPS target";
+                              }
+                              state.lastFrameAt = now;
+                            }
+
+                            function showScreen(capture) {
+                              const image = $("screen");
+                              if (capture.blob) {
+                                const previousUrl = state.screenObjectUrl;
+                                const currentUrl = URL.createObjectURL(capture.blob);
+                                state.screenObjectUrl = currentUrl;
+                                image.src = currentUrl;
+                                image.decode().then(() => {
+                                  if (previousUrl) URL.revokeObjectURL(previousUrl);
+                                  recordLiveFrame();
+                                }).catch(() => {
+                                  if (previousUrl) URL.revokeObjectURL(previousUrl);
+                                  if (state.screenObjectUrl === currentUrl) {
+                                    URL.revokeObjectURL(currentUrl);
+                                    state.screenObjectUrl = null;
+                                    toast("Could not decode the desktop preview frame.");
+                                  }
+                                });
+                              } else {
+                                if (state.screenObjectUrl) URL.revokeObjectURL(state.screenObjectUrl);
+                                state.screenObjectUrl = null;
+                                image.src = "data:image/jpeg;base64," + capture.image_base64;
+                              }
+                              image.classList.add("ready");
+                              $("screenEmpty").style.display = "none";
+                              state.cursorScreen = {
+                                width: capture.width,
+                                height: capture.height,
+                                screenLeft: capture.screen_left || 0,
+                                screenTop: capture.screen_top || 0,
+                                screenWidth: capture.screen_width || capture.width,
+                                screenHeight: capture.screen_height || capture.height
+                              };
+                              if (capture.cursor_x !== undefined) updateCursor(capture.cursor_x, capture.cursor_y, capture.width, capture.height);
+                            }
+
+                            function showApproval(item) {
+                              if (state.pendingApprovals.has(item.id)) return;
+                              state.pendingApprovals.add(item.id);
+                              state.approvalQueue.push(item);
+                              renderNextApproval();
+                            }
+
+                            function renderNextApproval() {
+                              if (state.activeApproval || !state.approvalQueue.length) return;
+                              const item = state.approvalQueue.shift();
+                              state.activeApproval = item.id;
+                              $("approvalSummary").textContent = item.action + " · " + item.target;
+                              $("approvalPreview").textContent = item.preview;
+                              $("approvalBackdrop").classList.add("visible");
+                              $("allowApproval").onclick = () => resolveApproval(item.id, true);
+                              $("denyApproval").onclick = () => resolveApproval(item.id, false);
+                            }
+
+                            async function resolveApproval(id, approved) {
+                              try {
+                                await api("/api/approvals/" + encodeURIComponent(id), {
+                                  method: "POST", agent: true, body: JSON.stringify({approved})
+                                });
+                              } catch (error) {
+                                toast(error.message);
+                              }
+                              state.pendingApprovals.delete(id);
+                              state.activeApproval = null;
+                              $("approvalBackdrop").classList.remove("visible");
+                              renderNextApproval();
+                            }
+
+                            $("composer").addEventListener("submit", event => {
+                              event.preventDefault();
+                              const text = $("prompt").value.trim();
+                              if (!text) return;
+                              $("prompt").value = "";
+                              $("prompt").style.height = "auto";
+                              sendMessage(text);
+                            });
+                            $("prompt").addEventListener("input", () => {
+                              $("prompt").style.height = "auto";
+                              $("prompt").style.height = Math.min($("prompt").scrollHeight, 180) + "px";
+                            });
+                            $("prompt").addEventListener("keydown", event => {
+                              if (event.key === "Enter" && !event.shiftKey) {
+                                event.preventDefault();
+                                $("composer").requestSubmit();
+                              }
+                            });
+                            $("chatMode").addEventListener("click", () => setMode("chat"));
+                            $("agentMode").addEventListener("click", () => setMode("agent"));
+                            $("unlockDesktop").addEventListener("click", () => {
+                              setMode("agent");
+                              $("agentCode").focus();
+                            });
+                            $("agentCode").addEventListener("input", () => {
+                              state.agentCode = $("agentCode").value;
+                              if (state.modelsUnlocked) {
+                                state.modelsUnlocked = false;
+                                $("refreshModels").hidden = true;
+                                setPublicModelOptions();
+                                if (document.fullscreenElement === $("screenFrame")) {
+                                  document.exitFullscreen();
+                                }
+                              }
+                              updateLockedFeatures();
+                            });
+                            $("loadModels").addEventListener("click", loadModels);
+                            $("refreshModels").addEventListener("click", loadModels);
+                            $("modelSelect").addEventListener("change", () => {
+                              state.model = $("modelSelect").value;
+                              updateModelLabel();
+                            });
+                            $("contextSize").addEventListener("change", () => {
+                              state.context = Number($("contextSize").value);
+                              localStorage.setItem("localagent-context", String(state.context));
+                            });
+                            $("temperature").addEventListener("input", () => {
+                              state.temperature = Number($("temperature").value);
+                              $("temperatureValue").value = state.temperature.toFixed(1);
+                              localStorage.setItem("localagent-temperature", String(state.temperature));
+                            });
+                            $("newChat").addEventListener("click", () => {
+                              setConversationId("");
+                              state.readOnlyConversation = false;
+                              $("chat").innerHTML = '<div class="welcome" id="welcome"><h1>What can I help with?</h1><p>Your AI runs on your home PC. Ask a regular question, or unlock Agent mode for desktop tools.</p></div>';
+                              renderQueueNote();
+                            });
+                            $("chatHistory").addEventListener("click", async () => {
+                              state.historyAll = false;
+                              try {
+                                await loadHistory();
+                                $("historyDialog").showModal();
+                              } catch (error) {
+                                toast(error.message);
+                              }
+                            });
+                            $("closeHistory").addEventListener("click", () => $("historyDialog").close());
+                            $("viewAllHistory").addEventListener("click", async () => {
+                              state.historyAll = !state.historyAll;
+                              try {
+                                await loadHistory();
+                              } catch (error) {
+                                state.historyAll = false;
+                                toast(error.message);
+                              }
+                            });
+                            $("capture").addEventListener("click", captureDesktop);
+                            $("liveView").addEventListener("click", toggleLiveView);
+                            $("liveFps").addEventListener("input", () => {
+                              state.liveFps = Math.max(1, Math.min(30, Number($("liveFps").value) || 2));
+                              $("liveFpsValue").value = state.liveFps + " FPS";
+                              if (state.liveView && state.liveTimer) {
+                                clearTimeout(state.liveTimer);
+                                state.liveTimer = setTimeout(captureDesktop, 0);
+                              }
+                              localStorage.setItem("localagent-live-fps", String(state.liveFps));
+                            });
+                            $("previewSize").addEventListener("change", () => {
+                              state.previewSize = $("previewSize").value;
+                              localStorage.setItem("localagent-preview-size", state.previewSize);
+                              if (state.liveView && state.liveTimer) {
+                                clearTimeout(state.liveTimer);
+                                state.liveTimer = setTimeout(captureDesktop, 0);
+                              }
+                            });
+                            $("fullscreen").addEventListener("click", async () => {
+                              try {
+                                if (!document.fullscreenElement) {
+                                  await $("screenFrame").requestFullscreen();
+                                  $("screenFrame").focus({preventScroll: true});
+                                }
+                                else await document.exitFullscreen();
+                              } catch (error) { toast("Full screen is unavailable: " + error.message); }
+                            });
+                            $("screen").addEventListener("pointerdown", event => {
+                              if (!$("screen").classList.contains("ready") || event.button > 2 || state.pointerStart) return;
+                              const point = desktopPointAt(event.clientX, event.clientY);
+                              if (!point) return;
+                              event.preventDefault();
+                              event.currentTarget.setPointerCapture(event.pointerId);
+                              state.pointerStart = {
+                                x: event.clientX,
+                                y: event.clientY,
+                                pointerId: event.pointerId,
+                                button: event.button
+                              };
+                              state.pointerLast = {x: event.clientX, y: event.clientY};
+                              if (isRemoteDesktopFullscreen()) $("screenFrame").focus({preventScroll: true});
+                              enqueueFullscreenInput("mouse_button_down", {
+                                x: point.x,
+                                y: point.y,
+                                button: mouseButtonName(event.button)
+                              });
+                            });
+                            $("screen").addEventListener("lostpointercapture", event => {
+                              if (state.pointerStart?.pointerId === event.pointerId) releaseFullscreenMouse();
+                            });
+                            document.addEventListener("pointermove", event => {
+                              if (!state.cursorScreen) return;
+                              const pointer = state.pointerStart;
+                              if (pointer && pointer.pointerId === event.pointerId) {
+                                state.pointerLast = {x: event.clientX, y: event.clientY};
+                              }
+                              const point = desktopPointAt(event.clientX, event.clientY);
+                              if (!point) return;
+                              if (pointer && pointer.pointerId === event.pointerId) {
+                                const now = performance.now();
+                                if (now - state.lastMouseMoveAt < 25) return;
+                                state.lastMouseMoveAt = now;
+                                enqueueFullscreenInput("move_mouse", {x: point.x, y: point.y});
+                                return;
+                              }
+                              if (!isRemoteDesktopFullscreen()) return;
+                              const now = performance.now();
+                              if (now - state.lastMouseMoveAt < 60) return;
+                              state.lastMouseMoveAt = now;
+                              enqueueFullscreenInput("move_mouse", {x: point.x, y: point.y});
+                            });
+                            document.addEventListener("pointerup", event => {
+                              finishDesktopPointer(event.clientX, event.clientY, event.pointerId);
+                            });
+                            document.addEventListener("pointercancel", event => {
+                              if (state.pointerStart && state.pointerStart.pointerId === event.pointerId) {
+                                releaseFullscreenMouse();
+                              }
+                            });
+                            $("screenFrame").addEventListener("wheel", event => {
+                              if (!isRemoteDesktopFullscreen()) return;
+                              event.preventDefault();
+                              const point = desktopCoordinatesAt(event.clientX, event.clientY);
+                              if (!point) return;
+                              const multiplier = event.deltaMode === 1 ? 40 : event.deltaMode === 2 ? 600 : 1;
+                              const delta = Math.max(-1200, Math.min(1200, Math.round(-event.deltaY * multiplier)));
+                              if (delta) enqueueFullscreenInput("mouse_scroll", {x: point.x, y: point.y, delta});
+                            }, {passive: false});
+                            document.addEventListener("keydown", forwardFullscreenKey, true);
+                            document.addEventListener("keyup", releaseFullscreenKey, true);
+                            document.addEventListener("fullscreenchange", () => {
+                              if (!isRemoteDesktopFullscreen()) {
+                                releaseFullscreenKeys();
+                                releaseFullscreenMouse();
+                              }
+                            });
+                            document.addEventListener("visibilitychange", () => {
+                              if (document.hidden) {
+                                releaseFullscreenKeys();
+                                releaseFullscreenMouse();
+                              }
+                            });
+                            window.addEventListener("blur", () => {
+                              releaseFullscreenKeys();
+                              releaseFullscreenMouse();
+                            });
+                            $("screenFrame").addEventListener("contextmenu", event => {
+                              event.preventDefault();
+                            });
+                            $("typeForm").addEventListener("submit", event => {
+                              event.preventDefault();
+                              const text = $("typeText").value;
+                              if (!text) return;
+                              $("typeText").value = "";
+                              desktopAction("keyboard_type", {text});
+                            });
+                            document.querySelectorAll("[data-key]").forEach(button => {
+                              button.addEventListener("click", () => desktopAction("key_press", {key: button.dataset.key}));
+                            });
+                            document.querySelectorAll("[data-modifier]").forEach(button => {
+                              button.addEventListener("click", () => {
+                                const active = button.classList.toggle("active");
+                                button.setAttribute("aria-pressed", String(active));
+                              });
+                            });
+                            const keyOptions = [
+                              ["Enter", "enter"], ["Tab", "tab"], ["Escape", "escape"],
+                              ["Backspace", "backspace"], ["Delete", "delete"], ["Insert", "insert"],
+                              ["Home", "home"], ["End", "end"], ["Page Up", "pageup"],
+                              ["Page Down", "pagedown"], ["Space", "space"], ["Left Arrow", "left"],
+                              ["Up Arrow", "up"], ["Right Arrow", "right"], ["Down Arrow", "down"],
+                              ["Print Screen", "printscreen"], ["Pause", "pause"], ["Caps Lock", "capslock"],
+                              ["Num Lock", "numlock"], ["Scroll Lock", "scrolllock"], ["Menu", "menu"],
+                              ["Windows", "win"], ["-", "-"], ["=", "="], ["[", "["], ["]", "]"],
+                              ["\\", "\\"], [";", ";"], ["'", "'"], [",", ","], [".", "."],
+                              ["/", "/"], ["`", "`"]
+                            ];
+                            for (const letter of "abcdefghijklmnopqrstuvwxyz") keyOptions.push([letter.toUpperCase(), letter]);
+                            for (let digit = 0; digit <= 9; digit++) keyOptions.push([String(digit), String(digit)]);
+                            for (let functionKey = 1; functionKey <= 24; functionKey++) {
+                              keyOptions.push(["F" + functionKey, "f" + functionKey]);
+                            }
+                            for (let digit = 0; digit <= 9; digit++) keyOptions.push(["Numpad " + digit, "numpad" + digit]);
+                            keyOptions.push(
+                              ["Numpad Add", "numpadadd"], ["Numpad Subtract", "numpadsubtract"],
+                              ["Numpad Multiply", "numpadmultiply"], ["Numpad Divide", "numpaddivide"],
+                              ["Numpad Decimal", "numpaddecimal"], ["Numpad Enter", "numpadenter"]
+                            );
+                            for (const [label, value] of keyOptions) {
+                              const option = document.createElement("option");
+                              option.value = value;
+                              option.textContent = label;
+                              $("keySelect").appendChild(option);
+                            }
+                            $("sendKey").addEventListener("click", () => {
+                              const key = $("keySelect").value;
+                              if (!key) {
+                                toast("Choose a key to send.");
+                                return;
+                              }
+                              const modifiers = Array.from(document.querySelectorAll("[data-modifier].active"))
+                                .map(button => button.dataset.modifier);
+                              desktopAction("key_press", {key, modifiers});
+                            });
+
+                            const savedLiveFps = Number(localStorage.getItem("localagent-live-fps"));
+                            if (Number.isInteger(savedLiveFps) && savedLiveFps >= 1 && savedLiveFps <= 30) {
+                              state.liveFps = savedLiveFps;
+                              $("liveFps").value = String(savedLiveFps);
+                            }
+                            $("liveFpsValue").value = state.liveFps + " FPS";
+                            const savedPreviewSize = localStorage.getItem("localagent-preview-size");
+                            if (savedPreviewSize === "auto" || savedPreviewSize === "720p") {
+                              state.previewSize = savedPreviewSize;
+                            }
+                            $("previewSize").value = state.previewSize;
+                            const savedContext = Number(localStorage.getItem("localagent-context"));
+                            if ([2048, 4096, 8192, 16384, 32768].includes(savedContext)) {
+                              state.context = savedContext;
+                              $("contextSize").value = String(savedContext);
+                            }
+                            const savedTemperature = Number(localStorage.getItem("localagent-temperature"));
+                            if (Number.isFinite(savedTemperature) && savedTemperature >= 0 && savedTemperature <= 2) {
+                              state.temperature = savedTemperature;
+                              $("temperature").value = String(savedTemperature);
+                            }
+                            $("temperatureValue").value = state.temperature.toFixed(1);
+                            setPublicModelOptions();
+                            updateModelLabel();
+                            updateLockedFeatures();
+                            init();
+                          </script>
+                        </body>
+                        </html>
