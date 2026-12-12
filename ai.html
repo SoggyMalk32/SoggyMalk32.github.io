@@ -127,6 +127,9 @@
                             }
                             .send:disabled { opacity: .45; cursor: default; }
                             .queue-note { min-height: 18px; text-align: center; color: var(--muted); font-size: 12px; padding-top: 8px; }
+                            .request-progress { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12px; }
+                            .request-progress::before { content: ""; width: 7px; height: 7px; flex: 0 0 7px; border-radius: 50%; background: var(--accent); animation: progress-pulse 1.2s ease-in-out infinite; }
+                            @keyframes progress-pulse { 50% { opacity: .35; transform: scale(.75); } }
                             .desktop {
                               width: 360px; flex: 0 0 360px; padding: 16px; background: var(--sidebar); border-left: 1px solid rgba(255,255,255,.05);
                               display: flex; flex-direction: column; gap: 12px;
@@ -259,7 +262,7 @@
                                       <button class="send" id="send" type="submit" aria-label="Send message">↑</button>
                                     </div>
                                   </form>
-                                  <div class="queue-note" id="queueNote"></div>
+                                  <div class="queue-note" id="queueNote" role="status" aria-live="polite"></div>
                                 </div>
                               </section>
                             </main>
@@ -420,7 +423,44 @@
                             }
 
                             function renderQueueNote() {
-                              $("queueNote").textContent = state.queueMessages.values().next().value || "";
+                              $("queueNote").textContent = Array.from(state.queueMessages.values())
+                                .filter(Boolean)
+                                .join(" · ");
+                            }
+
+                            function requestStatusText(status) {
+                              if (status.status === "queued") {
+                                return status.message || "Waiting in the request queue…";
+                              }
+                              if (status.status !== "running") return "";
+
+                              const approval = (status.approvals || [])[0];
+                              if (approval) return "Waiting for approval: " + approval.action;
+
+                              const progress = status.progress || "";
+                              if (progress) {
+                                return progress;
+                              }
+
+                              const events = status.events || [];
+                              const latestEvent = events[events.length - 1];
+                              if (latestEvent && latestEvent.tool) {
+                                return "Used " + latestEvent.tool + " · continuing";
+                              }
+                              if (status.partial) return "Generating response…";
+                              return status.kind === "desktop"
+                                ? "Working on the desktop action…"
+                                : "Thinking…";
+                            }
+
+                            function addRequestProgress() {
+                              const note = document.createElement("div");
+                              note.className = "request-progress";
+                              note.setAttribute("role", "status");
+                              note.textContent = "Submitting request…";
+                              $("chat").appendChild(note);
+                              note.scrollIntoView({block: "nearest", behavior: "smooth"});
+                              return note;
                             }
 
                             function updateModelLabel() {
@@ -898,18 +938,21 @@
                               marker.style.display = "block";
                             }
 
-                            async function pollRequest(id, agent, output, onDone) {
+                            async function pollRequest(id, agent, output, onDone, progressNote) {
                               if (state.activePolls.has(id)) return;
                               state.activePolls.add(id);
                               while (true) {
                                 try {
                                   const status = await api("/api/requests/" + encodeURIComponent(id), {agent});
-                                  if (status.status === "queued") state.queueMessages.set(id, status.message);
+                                  const statusText = requestStatusText(status);
+                                  if (statusText) state.queueMessages.set(id, statusText);
                                   else state.queueMessages.delete(id);
+                                  if (progressNote) progressNote.textContent = statusText;
                                   renderQueueNote();
                                   if (status.partial && output && status.kind !== "desktop") renderAssistantMessage(output, status.partial);
                                   for (const approval of status.approvals || []) showApproval(approval);
                                   if (status.status === "done") {
+                                    progressNote?.remove();
                                     if (status.kind === "desktop" && status.result?.action === "screen_capture") {
                                       showScreen(status.result);
                                     } else if (status.kind === "desktop" && !state.liveView) {
@@ -921,6 +964,7 @@
                                     break;
                                   }
                                   if (status.status === "error") {
+                                    progressNote?.remove();
                                     if (output) {
                                       output.classList.add("error");
                                       output.textContent = status.error || "The request failed.";
@@ -928,11 +972,13 @@
                                     break;
                                   }
                                   if (status.status === "cancelled") {
+                                    progressNote?.remove();
                                     if (output) output.textContent = "Request stopped.";
                                     break;
                                   }
                                 } catch (error) {
                                   state.queueMessages.delete(id);
+                                  progressNote?.remove();
                                   renderQueueNote();
                                   if (output) {
                                     output.classList.add("error");
@@ -975,6 +1021,7 @@
                               user.dataset.content = text;
                               const output = addMessage("assistant", "");
                               output.dataset.role = "assistant";
+                              const progressNote = addRequestProgress();
                               try {
                                 const result = await api("/api/requests", {
                                   method: "POST",
@@ -983,9 +1030,11 @@
                                 });
                                 if (result.conversation_id) setConversationId(result.conversation_id);
                                 if (result.message) state.queueMessages.set(result.request_id, result.message);
+                                if (result.message) progressNote.textContent = result.message;
                                 renderQueueNote();
-                                pollRequest(result.request_id, authenticated, output);
+                                pollRequest(result.request_id, authenticated, output, null, progressNote);
                               } catch (error) {
+                                progressNote.remove();
                                 output.classList.add("error");
                                 output.textContent = error.message;
                                 if (createdConversation) setConversationId("");
